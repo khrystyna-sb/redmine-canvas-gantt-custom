@@ -1,3 +1,4 @@
+import type { CustomFieldKey } from '../../query/customFieldFilters';
 import type { FilterOptions, LayoutRow, Relation, Task, Version } from '../../types';
 import type { CustomFieldMeta } from '../../types/editMeta';
 
@@ -11,6 +12,7 @@ export type LayoutState = {
     customFields: CustomFieldMeta[];
     groupByProject: boolean;
     groupByAssignee: boolean;
+    groupByCustomField?: CustomFieldKey | null;
     showVersions: boolean;
     organizeByDependency: boolean;
     projectExpansion: Record<string, boolean>;

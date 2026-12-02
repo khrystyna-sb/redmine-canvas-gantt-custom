@@ -1,3 +1,4 @@
+import type { CustomFieldKey } from '../query/customFieldFilters';
 export interface Task {
     id: string; // Redmine ID is usually int, but using string for safety in JS
     subject: string;
@@ -31,7 +32,9 @@ export interface Task {
     spentHours?: number;
     fixedVersionName?: string;
     customFieldValues?: Record<string, string | null>;
+    customFieldDisplay?: Record<string, [value: string, label: string][]>;
     isContextOnly?: boolean;
+    isQueryContextOnly?: boolean;
     // Canonical Redmine hierarchy; never infer from the loaded task graph.
     hasPhysicalChildren?: boolean;
     // Redmine does not accept direct date writes for issues derived from children.
@@ -141,6 +144,7 @@ export interface BusinessQueryState {
     sortConfig: { key: string; direction: 'asc' | 'desc' } | null;
     groupByProject: boolean;
     groupByAssignee: boolean;
+    groupByCustomField?: CustomFieldKey | null;
     showSubprojects: boolean;
 }
 
@@ -162,7 +166,7 @@ export interface Bounds {
 }
 
 export type LayoutRow =
-    | { type: 'header'; projectId: string; projectName?: string; rowIndex: number; startDate?: number; dueDate?: number; groupKind?: 'project' | 'assignee' }
+    | { type: 'header'; projectId: string; projectName?: string; rowIndex: number; startDate?: number; dueDate?: number; groupKind?: 'project' | 'assignee' | 'custom' }
     | { type: 'version'; id: string; versionId: string; name: string; rowIndex: number; startDate?: number; dueDate?: number; ratioDone?: number; projectId: string }
     | { type: 'task'; taskId: string; rowIndex: number };
 

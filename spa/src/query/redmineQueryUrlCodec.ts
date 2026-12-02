@@ -1,3 +1,4 @@
+import { isCustomFieldKey } from './customFieldFilters';
 import type { QueryContext } from './types';
 import type { ResolvedQueryState } from '../utils/queryParams';
 import { toBusinessQueryState } from './resolvedQueryStateCodec';
@@ -41,7 +42,7 @@ export const serializeRedmineIssueQueryParams = (
     if (options.queryContext) {
         const contextParams = buildQueryParamsFromQueryContext(options.queryContext);
         contextParams.forEach((value, key) => {
-            if (!['status_ids[]', 'assigned_to_ids[]', 'fixed_version_ids[]', 'tracker_ids[]'].includes(key)) params.append(key, value);
+            if (!['status_ids[]', 'assigned_to_ids[]', 'fixed_version_ids[]', 'tracker_ids[]', 'canvas_without_cf[]'].includes(key)) params.append(key, value);
         });
     } else if (isPersistedQueryId(businessState.queryId)) {
         params.set('query_id', String(businessState.queryId));
@@ -96,6 +97,7 @@ export const serializeRedmineIssueQueryParams = (
     if (hasStandardFilters) params.set('set_filter', '1');
     if (state.groupBy === 'project' && hasStandardFilters) params.set('group_by', 'project');
     if (state.groupBy === 'assignee') params.set('group_by', 'assigned_to');
+    if (isCustomFieldKey(state.groupBy)) params.set('group_by', state.groupBy);
 
     if (businessState.sortConfig?.key) {
         const sortField = toRedmineSortField(businessState.sortConfig.key);

@@ -1,3 +1,4 @@
+import { CustomFieldQueryControls } from './CustomFieldQueryControls';
 import React from 'react';
 
 import type { TaskStatus, ZoomLevel } from '../types';
@@ -55,7 +56,7 @@ export const GanttToolbar: React.FC<GanttToolbarProps> = ({ zoomLevel, onZoomCha
         modifiedTaskIds, pendingRelationChanges, saveChanges, discardChanges, autoSave, customFields, activeQueryId, isQueryModified, sortConfig, showSubprojects, permissions, filterOptions,
         applySavedQuery: applySavedQueryFromStore,
         clearSavedQuery: clearSavedQueryFromStore,
-        savedQueries, savedQueriesStatus, savedQueriesError, loadSavedQueries, queryContext
+        savedQueries, savedQueriesStatus, savedQueriesError, loadSavedQueries, queryContext, customFilters, groupByCustomField
     } = useTaskStore();
     const pendingRelationCount = useTaskStore(state => state.pendingRelationCount());
     const dataReadStatus = useTaskStore((state) => state.dataReadStatus);
@@ -561,12 +562,14 @@ const showDisplaySettingsMenu = isMenuOpen('displaySettings');
             sortConfig,
             groupByProject,
             groupByAssignee,
+            groupByCustomField: groupByCustomField,
             showSubprojects,
             visibleColumns
         });
         const queryContextForPath = {
             ...queryContext,
-            baseQueryId: includeActiveQueryId ? queryContext.baseQueryId : null
+            baseQueryId: includeActiveQueryId ? queryContext.baseQueryId : null,
+            customFieldOverrides: includeActiveQueryId ? queryContext.customFieldOverrides : customFilters
         };
         const { params, notices } = serializeRedmineIssueQueryParams(queryState, { queryContext: queryContextForPath });
         notices.forEach((notice) => useUIStore.getState().addNotification(notice, 'warning'));
@@ -1064,6 +1067,7 @@ const showDisplaySettingsMenu = isMenuOpen('displaySettings');
                             ))}
                             </div>
 
+                            <CustomFieldQueryControls key={JSON.stringify([activeQueryId, customFilters])} />
                             <div style={{ borderTop: `1px solid ${designTokens.borderSubtle}`, marginTop: '8px', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                 {displayedActiveQueryId !== null && (
                                     <button

@@ -126,6 +126,17 @@ class CanvasGanttsController < ApplicationController
     label_progress_line: :label_progress_line,
     label_group_by_project: :label_group_by_project,
     label_group_by_assignee: :label_group_by_assignee,
+    label_custom_field_filters: :label_custom_field_filters,
+    label_custom_field_grouping: :label_custom_field_grouping,
+    label_custom_field_empty: :label_custom_field_empty,
+    label_custom_field_add_filter: :label_custom_field_add_filter,
+    label_custom_field_operator: :label_custom_field_operator,
+    label_custom_field_filter_value: :label_custom_field_filter_value,
+    label_custom_field_apply: :label_custom_field_apply,
+    label_custom_field_remove: :label_custom_field_remove,
+    label_custom_field_group_none: :label_custom_field_group_none,
+    label_custom_field_unavailable_value: :label_custom_field_unavailable_value,
+    label_custom_field_apply_failed: :label_custom_field_apply_failed,
     label_prev_month: :label_prev_month,
     label_next_month: :label_next_month,
     label_action_previous_page: :label_action_previous_page,
@@ -657,18 +668,22 @@ class CanvasGanttsController < ApplicationController
   def data
     begin
       project_ids = descendant_project_ids
-      resolved_query = query_state_resolver.resolve(project_ids: project_ids)
+      resolved_query = query_state_resolver.resolve(project_ids: project_ids, include_custom_field_options: true)
       effective_project_ids = resolved_query.fetch(:effective_project_ids)
       baseline_load = baseline_repository.load(project_id: @project.id)
       member_projects_only = resolved_query[:initial_state].fetch(:member_projects_only, false)
       business_calendar = business_calendar_payload(effective_project_ids)
 
-      relations = data_relations(resolved_query[:issues])
+      context_issues = resolved_query.fetch(:context_issues, [])
+      relations = data_relations(resolved_query[:issues] + context_issues)
       payload = data_payload_builder.build(
         project: @project,
         permissions: @permissions,
         project_ids: effective_project_ids,
         issues: resolved_query[:issues],
+        context_issues: context_issues,
+        custom_field_options: resolved_query[:custom_field_options],
+        custom_column_fields: resolved_query[:custom_column_fields],
         spent_hours_by_issue_id: resolved_query[:spent_hours_by_issue_id],
         relations: relations,
         filter_option_projects: bounded_data_collection(

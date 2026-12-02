@@ -1,3 +1,4 @@
+import { appendCustomFieldOverrides, isCustomFieldKey, parseGroupBy, readCustomFieldOverrides } from './customFieldFilters';
 import type { QueryContext } from './types';
 import type { ResolvedQueryState } from '../utils/queryParams';
 import { toCanvasColumnKey, toRedmineColumnName } from '../components/sidebar/sidebarColumnCatalog';
@@ -76,7 +77,8 @@ const parseTrackerList = (params: URLSearchParams): number[] | undefined => (
 );
 
 export const parseCanvasQueryState = (params: URLSearchParams): Partial<ResolvedQueryState> => {
-    const groupBy = params.get('group_by');
+    const groupBy = parseGroupBy(params.get('group_by'));
+    const customFieldOverrides = readCustomFieldOverrides(params);
     return {
         selectedStatusIds: parseIntegerList(params, ['status_ids[]', 'status_ids', 'status_id[]', 'status_id']),
         selectedAssigneeIds: parseAssigneeList(params),
@@ -85,7 +87,8 @@ export const parseCanvasQueryState = (params: URLSearchParams): Partial<Resolved
         selectedTrackerIds: parseTrackerList(params),
         memberProjectsOnly: undefined,
         sortConfig: parseSortConfig(params.get('sort')),
-        groupBy: groupBy === 'assigned_to' || groupBy === 'assignee' ? 'assignee' : (groupBy === 'project' ? 'project' : null),
+        groupBy,
+        ...(customFieldOverrides ? { customFieldOverrides } : {}),
         showSubprojects: params.get('show_subprojects') === null ? undefined : params.get('show_subprojects') !== '0',
         visibleColumns: parseColumns(params)
     };
@@ -110,6 +113,7 @@ export const serializeCanvasQueryParams = (
         buildQueryParamsFromQueryContext(options.queryContext).forEach((value, key) => params.append(key, value));
     } else {
         if (hasPersistedQueryId) params.set('query_id', String(state.queryId));
+        appendCustomFieldOverrides(params, state.customFieldOverrides);
         if (state.selectedStatusIds && state.selectedStatusIds.length > 0) {
             state.selectedStatusIds.forEach((id) => params.append('status_ids[]', String(id)));
         } else if (hasPersistedQueryId && hasExplicitStatusSelection) {
@@ -131,7 +135,7 @@ export const serializeCanvasQueryParams = (
         selectedProjectIds.forEach((id) => params.append('canvas_project_ids[]', id));
     }
     if (options.includeMemberProjectsOnly !== false && state.memberProjectsOnly === true) params.set('member_projects_only', '1');
-    if (state.groupBy === 'project') params.set('group_by', 'project');
+    if (state.groupBy === 'project' || isCustomFieldKey(state.groupBy)) params.set('group_by', state.groupBy);
     if (state.groupBy === 'assignee') params.set('group_by', 'assigned_to');
     if (state.groupBy === null) params.set('group_by', 'none');
     if (state.sortConfig?.key) params.set('sort', `${state.sortConfig.key}:${state.sortConfig.direction}`);

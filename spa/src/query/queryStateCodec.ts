@@ -1,3 +1,4 @@
+import { appendCustomFieldOverrides, isCustomFieldKey, parseCustomFieldOverrides, readCustomFieldOverrides } from './customFieldFilters';
 import type { ResolvedQueryState } from '../utils/queryParams';
 import type {
     AssigneeFilterOverride,
@@ -117,9 +118,11 @@ export const normalizeQueryContext = (value: unknown): QueryContext => {
     const assignee = normalizeAssigneeOverride(overridesRecord.assignee);
     const version = normalizeVersionOverride(overridesRecord.version);
     const tracker = normalizeTrackerOverride(overridesRecord.tracker);
+    const customFieldOverrides = parseCustomFieldOverrides(record.customFieldOverrides ?? record.custom_filter_overrides);
 
     return {
         baseQueryId: isPersistedQueryId(queryId) ? queryId : null,
+        ...(customFieldOverrides ? { customFieldOverrides } : {}),
         overrides: {
             ...(status && status.mode !== 'inherit' ? { status } : {}),
             ...(assignee && assignee.mode !== 'inherit' ? { assignee } : {}),
@@ -132,7 +135,7 @@ export const normalizeQueryContext = (value: unknown): QueryContext => {
 export const normalizeSharedViewState = (value: unknown): PersistedSharedViewState => {
     const record = isRecord(value) ? value : {};
     const sortRecord = isRecord(record.sortConfig) ? record.sortConfig : null;
-    const groupBy = record.groupBy === 'project' || record.groupBy === 'assignee' || record.groupBy === null
+    const groupBy = record.groupBy === 'project' || record.groupBy === 'assignee' || isCustomFieldKey(record.groupBy) || record.groupBy === null
         ? record.groupBy
         : undefined;
     const sortConfig = sortRecord && typeof sortRecord.key === 'string'
@@ -173,6 +176,7 @@ export const resolvedStateToQueryContext = (state?: Partial<ResolvedQueryState>)
 
     return {
         baseQueryId: state?.queryId && isPersistedQueryId(state.queryId) ? state.queryId : null,
+        ...(state?.customFieldOverrides ? { customFieldOverrides: state.customFieldOverrides } : {}),
         overrides
     };
 };
@@ -184,6 +188,7 @@ export const queryContextToResolvedState = (queryContext?: QueryContext): Resolv
     if (queryContext.baseQueryId !== null) state.queryId = queryContext.baseQueryId;
 
     const { overrides } = queryContext;
+    if (queryContext.customFieldOverrides) state.customFieldOverrides = queryContext.customFieldOverrides;
     if (overrides.status) {
         state.selectedStatusIds = overrides.status.mode === 'subset' ? [...overrides.status.values] : [];
     }
@@ -204,7 +209,7 @@ export const resolvedStateToSharedViewState = (
     state?: Partial<ResolvedQueryState>
 ): PersistedSharedViewState => {
     const hasPersistedQueryId = isPersistedQueryId(state?.queryId);
-    const groupBy = state?.groupBy === 'assignee' || state?.groupBy === null || (state?.groupBy === 'project' && hasPersistedQueryId)
+    const groupBy = state?.groupBy === 'assignee' || isCustomFieldKey(state?.groupBy) || state?.groupBy === null || (state?.groupBy === 'project' && hasPersistedQueryId)
         ? state.groupBy
         : undefined;
 
@@ -253,7 +258,8 @@ const normalizeForSharedProjectState = (state: Partial<ResolvedQueryState>): Par
         normalized.selectedTrackerIds = [...state.selectedTrackerIds];
     }
     if (state.groupBy === 'project' && hasPersistedQueryId) normalized.groupBy = 'project';
-    if (state.groupBy === 'assignee') normalized.groupBy = 'assignee';
+    if (state.groupBy === 'assignee' || isCustomFieldKey(state.groupBy)) normalized.groupBy = state.groupBy;
+    if (state.customFieldOverrides) normalized.customFieldOverrides = state.customFieldOverrides;
     if (state.groupBy === null) normalized.groupBy = null;
     if (state.sortConfig?.key && !(state.sortConfig.key === DEFAULT_SORT_KEY && state.sortConfig.direction === DEFAULT_SORT_DIRECTION)) {
         normalized.sortConfig = { ...state.sortConfig };
@@ -270,7 +276,7 @@ export const projectStateFromResolvedQueryState = (
     const normalized = normalizeForSharedProjectState(state);
     const queryContext = resolvedStateToQueryContext(normalized);
     const sharedViewState = resolvedStateToSharedViewState(normalized);
-    const hasQueryState = queryContext.baseQueryId !== null || Object.keys(queryContext.overrides).length > 0;
+    const hasQueryState = queryContext.baseQueryId !== null || Object.keys(queryContext.overrides).length > 0 || Boolean(queryContext.customFieldOverrides);
     const hasViewState = Object.keys(sharedViewState).length > 0;
     const hasCanvasProjectScope = Array.isArray(state.canvasProjectIds);
     const showSubprojects = state.showSubprojects ?? true;
@@ -297,6 +303,7 @@ export const cloneProjectState = (state: SharedQueryProjectStateV3): SharedQuery
     },
     queryContext: {
         baseQueryId: state.queryContext.baseQueryId,
+        ...(state.queryContext.customFieldOverrides ? { customFieldOverrides: parseCustomFieldOverrides(state.queryContext.customFieldOverrides) } : {}),
         overrides: {
             ...(state.queryContext.overrides.status ? { status: cloneOverride(state.queryContext.overrides.status) } : {}),
             ...(state.queryContext.overrides.assignee ? { assignee: cloneOverride(state.queryContext.overrides.assignee) } : {}),
@@ -457,8 +464,10 @@ export const parseQueryContextFromUrl = (search: string = window.location.search
         }
     }
 
+    const customFieldOverrides = readCustomFieldOverrides(params);
     return {
         baseQueryId,
+        ...(customFieldOverrides ? { customFieldOverrides } : {}),
         overrides
     };
 };
@@ -523,13 +532,15 @@ export const buildQueryParamsFromQueryContext = (context: QueryContext): URLSear
         }
     }
 
+    appendCustomFieldOverrides(params, context.customFieldOverrides);
     return params;
 };
 
 export const serializeQueryContext = (context: QueryContext): unknown => {
     return {
         baseQueryId: context.baseQueryId,
-        overrides: context.overrides
+        overrides: context.overrides,
+        ...(context.customFieldOverrides ? { customFieldOverrides: context.customFieldOverrides } : {})
     };
 };
 

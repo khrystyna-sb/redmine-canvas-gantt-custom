@@ -1,7 +1,7 @@
 require_relative '../../spec_helper'
 
 RSpec.describe RedmineCanvasGantt::CustomFieldExtractor do
-  let(:serializer) { instance_double(RedmineCanvasGantt::CustomFieldSerializer) }
+  let(:serializer) { instance_double(RedmineCanvasGantt::CustomFieldSerializer, visible_for_project?: true) }
   let(:extractor) do
     described_class.new(serializer: serializer, supported_formats: %w[string date list])
   end
@@ -55,6 +55,7 @@ RSpec.describe RedmineCanvasGantt::CustomFieldExtractor do
       not_applicable = custom_field(id: 4)
       issue = instance_double(
         Issue,
+        project: nil,
         available_custom_fields: [applicable, unsupported, multiple],
         custom_field_values: [
           custom_value(applicable, '2026-10-12'),
@@ -67,15 +68,16 @@ RSpec.describe RedmineCanvasGantt::CustomFieldExtractor do
       expect(extractor.build_task_custom_field_values(issue)).to eq('1' => '2026-10-12')
     end
 
-    it 'uses values as the applicability fallback when no available fields are returned' do
+    it 'omits stale values when no applicable fields are returned' do
       field = custom_field(id: 5)
       issue = instance_double(
         Issue,
+        project: nil,
         available_custom_fields: [],
         custom_field_values: [custom_value(field, nil)]
       )
 
-      expect(extractor.build_task_custom_field_values(issue)).to eq('5' => nil)
+      expect(extractor.build_task_custom_field_values(issue)).to eq({})
     end
 
     it 'returns an empty map when applicability lookup fails' do
@@ -164,22 +166,21 @@ RSpec.describe RedmineCanvasGantt::CustomFieldExtractor do
         custom_value(multiple, ['one', 'two']),
         custom_value(not_applicable, 'excluded')
       ]
-      issue = instance_double(Issue)
+      issue = instance_double(Issue, project: nil)
       expect(issue).to receive(:available_custom_fields).ordered.and_return([allowed, multiple])
       expect(issue).to receive(:custom_field_values).ordered.and_return(values)
 
       expect(extractor.build_task_custom_field_values(issue)).to eq('21' => '2026-10-12')
     end
 
-    it 'uses the old values fallback when an override returns no available fields' do
+    it 'does not serialize values when an override returns no applicable fields' do
       field = custom_field(id: 24)
       values = [custom_value(field, 'fallback')]
-      issue = instance_double(Issue)
+      issue = instance_double(Issue, project: nil)
       expect(issue).to receive(:available_custom_fields).ordered.and_return([])
       expect(issue).to receive(:custom_field_values).ordered.and_return(values)
-      expect(issue).to receive(:custom_field_values).ordered.and_return(values)
 
-      expect(extractor.build_task_custom_field_values(issue)).to eq('24' => 'fallback')
+      expect(extractor.build_task_custom_field_values(issue)).to eq({})
     end
   end
 end

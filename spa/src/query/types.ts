@@ -1,3 +1,5 @@
+import type { CustomFieldOverrides, GroupBy } from './customFieldFilters';
+
 export type FilterMode = 'inherit' | 'all' | 'subset' | 'none';
 
 type InheritFilterOverride = { mode: 'inherit' };
@@ -33,6 +35,7 @@ export interface QueryOverrides {
 
 export interface QueryContext {
     baseQueryId: number | null;
+    customFieldOverrides?: CustomFieldOverrides;
     overrides: QueryOverrides;
 }
 
@@ -42,7 +45,7 @@ export interface ScopeState {
 }
 
 export interface SharedViewState {
-    groupBy: 'project' | 'assignee' | null;
+    groupBy: GroupBy;
     sortConfig: { key: string; direction: 'asc' | 'desc' } | null;
     visibleColumns?: string[];
 }

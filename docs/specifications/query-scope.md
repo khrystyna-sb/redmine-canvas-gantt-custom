@@ -2,6 +2,8 @@
 
 # Queries and Project Scope
 
+Custom-field update reviewed on the feature branch based on `1399ed5` (2026-12-02).
+
 Reference: development HEAD `d1d910fd0a0ea6f02d34d78fa68f1e3abe61cb22` (code 0.20.0, 2026-11-13). The public manual covers tag v0.20.0 (`0c2b68a`); distinguish it from this developer record's reviewed commit.
 
 <a id="境界と状態"></a>
@@ -22,8 +24,13 @@ Reference: development HEAD `d1d910fd0a0ea6f02d34d78fa68f1e3abe61cb22` (code 0.2
 - `GET /projects/:project_id/canvas_gantt/data.json` returns data and resolved initial state; `queries.json` supplies selectable saved queries.
 - Query state consists of a base `query_id` and explicit overrides. Selecting a saved query clears previous overrides; filter changes remain differences from the base. Clearing the saved query transfers effective overrides to independent state.
 - Status, assignee, version, and tracker overrides can represent inheritance, all values, or a subset. An unassigned issue is represented by `null`; an unset version by `_none`.
-- The server applies a visible Redmine `IssueQuery`, overrides it with explicit request values, then reapplies project boundaries. An invisible or missing query, or resolution failure, produces warnings and continues without the saved query.
+- The server applies a visible Redmine `IssueQuery`, overrides it with explicit request values, then reapplies project boundaries. A query must belong to the opened project or be global, and must be visible to the viewer. Unavailable, invalid, or unsupported conditions produce a warning and an empty result. Inherited filters are evaluated by Redmine once.
 - An empty `=` condition in a saved query means no matches unless the same field is overridden. This differs from explicitly selecting all values.
+- The custom-field catalog uses projects that the viewer can access, including selected subprojects, plus tracker applicability, field visibility, and the native filter flag. Filter types, operators, and values come from Redmine. Native `IssueQuery` validates and executes the combined conditions through an issue ID subquery. User token `me` remains literal until Redmine executes the query.
+- The response includes effective custom filters, explicit overrides, and the custom field catalog. Direct URLs use `set_filter=1`, `f[]=cf_<id>`, `op[cf_<id>]`, and `v[cf_<id>][]`. `canvas_without_cf[]=cf_<id>` removes an inherited condition. A saved query's ID restores its inherited conditions for each viewer.
+- The data response marks additional visible ancestors as `is_context_only`. Ancestors remain inside the Canvas project scope and payload issue budget. The filtered baseline and actual workload use matching issues only.
+- Custom grouping accepts `group_by=cf_<id>` for fields with a native Redmine grouping statement. Canvas uses one group per distinct set of values, with one empty group. Parent-child indentation is retained within each group. Saved native grouping still applies Redmine's own visibility conditions on matching issues.
+- Custom columns use `c[]=cf_<id>`. Reference and multiple-value columns display server-provided plain text. Compatible single-value formats use the existing inline editor with Redmine's per-field editability rules. Reference and multiple-value fields can be edited in Redmine's issue form.
 - Actual selection must satisfy both Redmine issue visibility and resolved project scope. Operation scope is not identical to display filters.
 
 <a id="画面操作と-redmine-クエリ編集"></a>
@@ -67,3 +74,11 @@ For initial shared query state, the presence of a supported URL parameter makes 
 - [Server specification tests](../../spec/lib/redmine_canvas_gantt/query_state_resolver_spec.rb), [URL tests](../../spa/src/utils/queryParams.test.ts), [query codec tests](../../spa/src/query/queryStateCodec.test.ts)
 
 This document is a static record based on implementation and test code. It does not mean those tests were run during this documentation update.
+
+## Manual custom-field verification
+
+1. In a test project and subproject, enable a User field called Owner, a List field called Team, a Version field called Target, and at least one number or date field. Enable their use as filters and assign them to the relevant trackers. Give two users equivalent access and create sample issues with different owners, one multi-value issue, one empty value, and a parent that does not match its child.
+2. Open **Query** in Canvas Gantt. Apply Owner with one explicit user, multiple users, then **<< me >>**. Add a status or target-version filter. Compare matching issue IDs with the Redmine Issues list for the same filters and project. Contextual ancestors have the context-only marker in the Canvas data payload.
+3. Save the query in Redmine with custom columns and a custom-field group. Open it in Canvas Gantt and switch to a different saved query and back. Select a different custom group, change columns, copy the URL, then reload and open the URL as the second user. Explicit user selections should match for both users, while **<< me >>** follows each viewer.
+4. Check an empty group and a group with multiple values. Confirm each issue appears once. Verify inline editing on an eligible single-value field and use the Redmine issue form to edit a reference or multi-value field.
+5. Repeat with a private query and a viewer who lacks a field's role. Disable **Used as a filter** or delete a field in the test project and open the original URL again. Verify the warning and empty result, and check that restricted names and values are absent from the data response.

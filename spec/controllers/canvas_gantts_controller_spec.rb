@@ -2895,6 +2895,7 @@ RSpec.describe CanvasGanttsController, type: :controller do
       instance_double(
         IssueCustomField,
         id: 1,
+        visible_by?: true,
         name: 'Allowed CF',
         field_format: 'string',
         multiple?: false,
@@ -2924,6 +2925,8 @@ RSpec.describe CanvasGanttsController, type: :controller do
     let(:issue) do
       instance_double(
         Issue,
+        project: nil,
+        editable_custom_field_values: [allowed_custom_field_value],
         available_custom_fields: [allowed_custom_field],
         custom_field_values: [allowed_custom_field_value, disallowed_custom_field_value]
       )

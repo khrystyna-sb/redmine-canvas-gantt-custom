@@ -26,7 +26,10 @@ export const formatHoursMinutes = (hours: number): string => {
 };
 
 export const formatCustomFieldCellValue = (task: Task, customField: CustomFieldMeta): string => {
-    const raw = task.customFieldValues?.[String(customField.id)];
+    const id = String(customField.id);
+    const display = task.customFieldDisplay?.[id];
+    if (display) return display.map(([, label]) => label).join(', ') || '-';
+    const raw = task.customFieldValues?.[id];
     if (raw === undefined || raw === null || raw === '') return '-';
     if (customField.fieldFormat === 'bool') return raw === '1' ? (i18n.t('label_yes') || 'Yes') : (i18n.t('label_no') || 'No');
     if (customField.fieldFormat === 'date') {

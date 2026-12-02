@@ -19,19 +19,20 @@ module RedmineCanvasGantt
     end
 
     def visible_for_project?(custom_field, project)
-      return true unless custom_field.respond_to?(:visible_by?)
+      @visibility ||= {}
+      key = [custom_field.id, project&.id]
+      @visibility.fetch(key) { @visibility[key] = custom_field.visible_by?(project, @current_user) }
+    end
 
-      custom_field.visible_by?(project, @current_user)
-    rescue ArgumentError
-      begin
-        custom_field.visible_by?(project)
-      rescue ArgumentError
-        custom_field.visible_by?(@current_user)
-      rescue ArgumentError
-        custom_field.visible_by?
+    def visible_reference_records(ids_by_class)
+      ids_by_class.to_h do |klass, ids|
+        scope = klass == CustomFieldEnumeration ? klass.all : klass.visible(@current_user)
+        [klass, scope.where(id: ids.to_a).index_by { |record| record.id.to_s }]
       end
-    rescue StandardError
-      true
+    end
+
+    def editable_values(issue)
+      issue.editable_custom_field_values(@current_user)
     end
 
     private

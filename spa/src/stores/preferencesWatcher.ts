@@ -149,6 +149,7 @@ const selectQueryPreferenceSnapshot = (
     sortConfig: taskState.sortConfig,
     groupByProject: taskState.groupByProject,
     groupByAssignee: taskState.groupByAssignee,
+    groupByCustomField: taskState.groupByCustomField,
     showSubprojects: taskState.showSubprojects,
     visibleColumns: uiState.columnsExplicitInQuery ? uiState.visibleColumns : undefined,
     columnsExplicitInQuery: uiState.columnsExplicitInQuery

@@ -1,3 +1,4 @@
+import { isCustomFieldKey, parseCustomFieldOverrides, parseGroupBy, type CustomFieldFilters, type CustomFieldKey, type CustomFieldOverrides, type GroupBy } from '../query/customFieldFilters';
 import type { BusinessQueryState } from '../types';
 import type { QueryContext } from '../query/types';
 import { parseCanvasQueryState, serializeCanvasQueryParams } from '../query/canvasQueryUrlCodec';
@@ -17,7 +18,9 @@ export interface ResolvedQueryState {
     selectedTrackerIds?: number[];
     memberProjectsOnly?: boolean;
     sortConfig?: BusinessQueryState['sortConfig'];
-    groupBy?: 'project' | 'assignee' | null;
+    groupBy?: GroupBy;
+    customFieldOverrides?: CustomFieldOverrides;
+    customFilters?: CustomFieldFilters;
     showSubprojects?: boolean;
     visibleColumns?: string[];
 }
@@ -34,6 +37,8 @@ export interface QueryUrlStateSource {
     sortConfig: BusinessQueryState['sortConfig'];
     groupByProject: boolean;
     groupByAssignee: boolean;
+    groupByCustomField?: CustomFieldKey | null;
+    queryContext?: QueryContext;
     showSubprojects: boolean;
     visibleColumns?: string[];
     columnsExplicitInQuery?: boolean;
@@ -57,6 +62,7 @@ const normalizeVisibleColumns = (value: unknown): string[] | undefined => {
 
 const CONTROLLED_KEYS = [
     'query_id',
+    'canvas_without_cf[]',
     'set_filter',
     'f[]',
     'f',
@@ -116,7 +122,8 @@ export const normalizeResolvedQueryState = (state?: Partial<ResolvedQueryState>)
         normalized.sortConfig = { ...state.sortConfig };
     }
     if (state.groupBy === 'project' && hasPersistedQueryId) normalized.groupBy = 'project';
-    if (state.groupBy === 'assignee') normalized.groupBy = 'assignee';
+    if (state.groupBy === 'assignee' || isCustomFieldKey(state.groupBy)) normalized.groupBy = state.groupBy;
+    if (state.customFieldOverrides) normalized.customFieldOverrides = state.customFieldOverrides;
     if (state.groupBy === null) normalized.groupBy = null;
     if (state.showSubprojects === false) normalized.showSubprojects = false;
     if (state.visibleColumns?.length) normalized.visibleColumns = [...state.visibleColumns];
@@ -130,7 +137,7 @@ export const hasSharedQueryStateInUrl = (search: string = window.location.search
     const parsedQueryId = queryIdRaw && /^-?\d+$/.test(queryIdRaw) ? Number(queryIdRaw) : undefined;
 
     if (isPersistedQueryId(parsedQueryId)) return true;
-    if (params.has('group_by') || params.has('sort') || params.has('show_subprojects')) return true;
+    if (params.has('canvas_without_cf[]') || params.has('group_by') || params.has('sort') || params.has('show_subprojects')) return true;
     if (hasValueForAnyParam(params, ['status_ids[]', 'status_ids', 'status_id[]', 'status_id'])) return true;
     if (hasValueForAnyParam(params, ['assigned_to_ids[]', 'assigned_to_ids', 'assigned_to_id[]', 'assigned_to_id'])) return true;
     if (hasValueForAnyParam(params, ['canvas_project_ids[]', 'canvas_project_ids', 'project_ids[]', 'project_ids'])) return true;
@@ -151,7 +158,8 @@ export const toResolvedQueryStateFromStore = (state: QueryUrlStateSource): Resol
     ...(state.selectedTrackerIds !== undefined ? { selectedTrackerIds: state.selectedTrackerIds } : {}),
     memberProjectsOnly: state.memberProjectsOnly,
     sortConfig: state.sortConfig ?? undefined,
-    groupBy: state.groupByProject ? 'project' : (state.groupByAssignee ? 'assignee' : null),
+    groupBy: state.groupByCustomField ?? (state.groupByProject ? 'project' : (state.groupByAssignee ? 'assignee' : null)),
+    ...(state.queryContext?.customFieldOverrides ? { customFieldOverrides: state.queryContext.customFieldOverrides } : {}),
     showSubprojects: state.showSubprojects,
     ...(state.columnsExplicitInQuery !== false ? { visibleColumns: state.visibleColumns } : {})
 });
@@ -160,7 +168,6 @@ export const readIssueQueryParamsFromUrl = (search: string = window.location.sea
     const params = new URLSearchParams(search);
     const standardState = parseRedmineQueryState(params);
     const canvasState = parseCanvasQueryState(params);
-    const groupBy = params.get('group_by');
     const queryIdRaw = params.get('query_id');
     const parsedQueryId = queryIdRaw && /^-?\d+$/.test(queryIdRaw) ? Number(queryIdRaw) : undefined;
 
@@ -175,7 +182,8 @@ export const readIssueQueryParamsFromUrl = (search: string = window.location.sea
             : {}),
         memberProjectsOnly: undefined,
         sortConfig: canvasState.sortConfig,
-        groupBy: groupBy === 'assigned_to' || groupBy === 'assignee' ? 'assignee' : (groupBy === 'project' ? 'project' : null),
+        groupBy: canvasState.groupBy,
+        ...(canvasState.customFieldOverrides ? { customFieldOverrides: canvasState.customFieldOverrides } : {}),
         showSubprojects: canvasState.showSubprojects,
         visibleColumns: canvasState.visibleColumns
     };
@@ -265,11 +273,13 @@ export const parseResolvedQueryState = (value: unknown): ResolvedQueryState | un
     if (!value || typeof value !== 'object') return undefined;
     const record = value as Record<string, unknown>;
     const queryId = Number(record.query_id);
-    const groupBy = record.group_by === 'project' || record.group_by === 'assignee'
-        ? record.group_by
-        : (record.group_by_assignee === true
-            ? 'assignee'
-            : (record.group_by_project === true ? 'project' : null));
+    const groupBy = parseGroupBy(record.group_by) ?? (
+        record.group_by_assignee === true ? 'assignee' : (record.group_by_project === true ? 'project' : null)
+    );
+    const customFilters: CustomFieldFilters = {};
+    for (const [field, filter] of Object.entries(parseCustomFieldOverrides(record.custom_filters) ?? {})) {
+        if (isCustomFieldKey(field) && filter) customFilters[field] = filter;
+    }
     const sortRecord = record.sort_config && typeof record.sort_config === 'object'
         ? record.sort_config as Record<string, unknown>
         : null;
@@ -292,6 +302,7 @@ export const parseResolvedQueryState = (value: unknown): ResolvedQueryState | un
             ? { key: String(sortRecord.key), direction: sortRecord.direction === 'desc' ? 'desc' : 'asc' }
             : undefined,
         groupBy,
+        ...(Object.keys(customFilters).length ? { customFilters } : {}),
         showSubprojects: typeof record.show_subprojects === 'boolean' ? record.show_subprojects : undefined,
         visibleColumns: normalizeVisibleColumns(record.visible_columns)
     };

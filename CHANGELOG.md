@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added native Redmine issue custom-field filters and grouping, shareable query state, and display of reference and multiple-value custom fields.
+- Custom field values and edit options follow Redmine field visibility and workflow permissions.
+
 ## 0.20.0-custom.1 — 2026-11-20
 
 Based on Canvas Gantt upstream commit `b272f91`. The repository retains upstream Git history.

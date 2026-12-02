@@ -1,3 +1,4 @@
+import type { CustomFieldKey } from '../../query/customFieldFilters';
 import type { SortConfig } from './types';
 import type { QueryContext } from '../../query/types';
 import { resolvedStateToSharedViewState } from '../../query/queryStateCodec';
@@ -20,6 +21,7 @@ export type SharedQuerySyncState = {
     sortConfig: SortConfig;
     groupByProject: boolean;
     groupByAssignee: boolean;
+    groupByCustomField?: CustomFieldKey | null;
     showSubprojects: boolean;
     visibleColumns?: string[];
     columnsExplicitInQuery?: boolean;

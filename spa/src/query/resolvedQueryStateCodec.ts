@@ -1,3 +1,4 @@
+import { isCustomFieldKey } from './customFieldFilters';
 import type { BusinessQueryState } from '../types';
 import type { ResolvedQueryState } from '../utils/queryParams';
 
@@ -12,5 +13,6 @@ export const toBusinessQueryState = (state: Partial<ResolvedQueryState> = {}): B
     sortConfig: state.sortConfig ?? null,
     groupByProject: state.groupBy === 'project',
     groupByAssignee: state.groupBy === 'assignee',
+    ...(isCustomFieldKey(state.groupBy) ? { groupByCustomField: state.groupBy } : {}),
     showSubprojects: state.showSubprojects ?? true
 });

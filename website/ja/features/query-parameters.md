@@ -30,6 +30,10 @@ Canvas Gantt の URL または Redmine の保存済みクエリを使うと、�
 | `c[]` | 表示列。Redmine 標準の `c[]` と互換 |
 | `show_subprojects` | `0` は非表示、省略または `1` は表示 |
 
+### カスタムフィールド（開発ブランチ）
+
+ID が 42 のユーザーフィールドは `set_filter=1&f[]=cf_42&op[cf_42]=%3D&v[cf_42][]=me` で絞り込めます。複数の値には `v[cf_42][]` を繰り返します。対応するフィールドでグループ化するには `group_by=cf_42`、列を表示するには `c[]=cf_42` を使います。保存済みクエリの条件を外すと、Canvas Gantt は `canvas_without_cf[]=cf_42` を追加します。共有先で開けるクエリやフィールドは、閲覧者の Redmine 権限によって決まります。
+
 ## Redmine チケット一覧との互換性 {#redmine-issue-一覧との互換性}
 
 対応するパラメータは `set_filter=1`、`f[]`、`op[field]`、`v[field][]`、`c[]`、`group_by`、`sort` です。対応フィールドは `status_id`、`assigned_to_id`、`project_id`、`fixed_version_id`、`tracker_id`、`subproject_id` です。`tracker_id` は `=` または `*` に対応します。Canvas URL では `tracker_ids[]` を使います。

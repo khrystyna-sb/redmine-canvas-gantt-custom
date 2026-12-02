@@ -8,8 +8,23 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     scope
   end
 
+  def stub_working_query(query, working_query)
+    allow(query).to receive(:project_id).and_return(nil)
+    allow(query).to receive(:dup).and_return(working_query)
+    allow(working_query).to receive(:project=)
+    allow(working_query).to receive(:visibility=)
+    allow(working_query).to receive(:valid?).and_return(true)
+    allow(working_query).to receive(:available_filters).and_return(
+      %w[status_id assigned_to_id project_id fixed_version_id tracker_id subproject_id].index_with { { type: :list_optional } }
+        .merge('status_id' => { type: :list_status })
+    )
+    allow(working_query).to receive(:operator_for) { |field| working_query.filters.fetch(field)[:operator] }
+    allow(working_query).to receive(:values_for) { |field| working_query.filters.fetch(field)[:values] }
+    allow(working_query).to receive(:column_names).and_return([])
+  end
+
   let(:project) { instance_double(Project, id: 1) }
-  let(:current_user) { instance_double(User, id: 5) }
+  let(:current_user) { instance_double(User, id: 5, group_ids: []) }
   let(:issue_scope) { double('IssueScope') }
   let(:issue_includes) { [:status] }
   let(:params) do
@@ -53,7 +68,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
   before do
     allow(project).to receive_message_chain(:self_and_descendants, :pluck).with(:id).and_return([1, 2, 3])
     allow(IssueQuery).to receive(:find_by).with(id: '42').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     allow(working_query).to receive(:filters=)
     allow(working_query).to receive(:column_names).and_return([])
     allow(issue_scope).to receive(:where).and_return(issue_scope)
@@ -230,7 +245,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     )
 
     allow(IssueQuery).to receive(:find_by).with(id: '103').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     expect(working_query).to receive(:filters=).with(query.filters)
     allow(working_query).to receive(:column_names).and_return([])
 
@@ -264,7 +279,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     )
 
     allow(IssueQuery).to receive(:find_by).with(id: '104').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     allow(working_query).to receive(:filters=)
     allow(working_query).to receive(:column_names).and_return([])
 
@@ -319,9 +334,9 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     )
 
     allow(IssueQuery).to receive(:find_by).with(id: '102').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     expect(working_query).to receive(:filters=).with({
-      'subproject_id' => { operator: '!*', values: [] }
+      'subproject_id' => { operator: '!*', values: [''] }
     })
     allow(working_query).to receive(:column_names).and_return([])
     expect(issue_scope).to receive(:where).with(project_id: [1]).and_return(issue_scope)
@@ -402,7 +417,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     )
 
     allow(IssueQuery).to receive(:find_by).with(id: '99').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     allow(working_query).to receive(:filters=)
     allow(working_query).to receive(:column_names).and_return([])
 
@@ -440,7 +455,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     )
 
     allow(IssueQuery).to receive(:find_by).with(id: '101').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     expect(working_query).to receive(:filters=).with({
       'project_id' => { operator: '=', values: ['2'] },
       'subproject_id' => { operator: '!*', values: [] }
@@ -488,7 +503,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     )
 
     allow(IssueQuery).to receive(:find_by).with(id: '100').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     allow(working_query).to receive(:filters=)
     allow(working_query).to receive(:column_names).and_return([])
 
@@ -569,7 +584,7 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
     expect(result[:initial_state][:selected_version_ids]).to eq(['_none'])
   end
 
-  it 'filters no-version selections with fixed_version_id nil' do
+  it 'leaves inherited no-version selections to the saved query scope' do
     query = instance_double(
       IssueQuery,
       id: 100,
@@ -589,19 +604,15 @@ RSpec.describe RedmineCanvasGantt::QueryStateResolver do
       group_by: nil,
       base_scope: saved_query_scope([12])
     )
-    filtered_scope = double('FilteredScope')
 
     allow(IssueQuery).to receive(:find_by).with(id: '100').and_return(query)
-    allow(query).to receive(:dup).and_return(working_query)
+    stub_working_query(query, working_query)
     allow(working_query).to receive(:filters=)
     allow(working_query).to receive(:column_names).and_return([])
 
     expect(issue_scope).to receive(:where).with(project_id: [1, 2]).and_return(issue_scope)
     expect(issue_scope).to receive(:where).with(id: [12]).and_return(issue_scope)
-    expect(issue_scope).to receive(:where).with(fixed_version_id: nil).and_return(filtered_scope)
-    expect(filtered_scope).to receive(:except).with(:includes).and_return(filtered_scope)
-    expect(filtered_scope).to receive(:preload).with(*issue_includes).and_return(filtered_scope)
-    allow(filtered_scope).to receive(:to_a).and_return([])
+    expect(issue_scope).not_to receive(:where).with(fixed_version_id: nil)
 
     resolver = described_class.new(
       project: project,

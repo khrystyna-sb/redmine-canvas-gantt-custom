@@ -1,3 +1,4 @@
+import { parseCustomFieldOptions, type CustomFieldOptions } from '../query/customFieldFilters';
 import { i18n } from '../utils/i18n';
 import type { ActualWorkloadEntry } from '../services/WorkloadLogicService';
 import type {
@@ -98,6 +99,7 @@ interface ApiData {
     project: Project;
     statuses: TaskStatus[];
     customFields: CustomFieldMeta[];
+    customFieldOptions?: CustomFieldOptions;
     permissions: { editable: boolean; viewable: boolean; baselineEditable: boolean };
     baseline?: BaselineSnapshot | null;
     initialState?: ResolvedQueryState;
@@ -692,6 +694,13 @@ export const apiClient = {
         const tasks: Task[] = (tasksRaw as ApiTask[]).map((t, index: number): Task => {
             const start = parseDate(typeof t.start_date === 'string' ? t.start_date : null);
             const due = parseDate(typeof t.due_date === 'string' ? t.due_date : null);
+            const customFieldDisplay: Task['customFieldDisplay'] = Object.fromEntries(
+                Object.entries(asRecord(t.custom_field_display) ?? {}).flatMap(([key, pairs]) =>
+                    Array.isArray(pairs) && pairs.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(item => typeof item === 'string'))
+                        ? [[key, pairs]]
+                        : []
+                )
+            );
             const customFieldValuesRaw = asRecord(t.custom_field_values) ?? {};
             const customFieldValues: Record<string, string | null> = {};
             Object.entries(customFieldValuesRaw).forEach(([key, value]) => {
@@ -733,6 +742,8 @@ export const apiClient = {
                 spentHours: typeof t.spent_hours === 'number' ? t.spent_hours : undefined,
                 fixedVersionName: typeof t.fixed_version_name === 'string' ? t.fixed_version_name : undefined,
                 customFieldValues,
+                ...(Object.keys(customFieldDisplay).length ? { customFieldDisplay } : {}),
+                ...(t.is_context_only === true ? { isContextOnly: true, isQueryContextOnly: true } : {}),
                 rowIndex: index, // Simplify for now: default order
                 hasPhysicalChildren: t.has_physical_children === true,
                 hasChildren: false
@@ -802,6 +813,7 @@ export const apiClient = {
             filterOptions,
             statuses,
             customFields,
+            customFieldOptions: parseCustomFieldOptions(data.custom_field_options),
             project,
             permissions,
             baseline,

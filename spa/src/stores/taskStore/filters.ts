@@ -19,6 +19,7 @@ export const applyFilters = (
     const hasSubprojectFilter = !showSubprojects && currentProjectId !== null && !hasProjectFilter;
 
     const markContext = (task: Task, isContextOnly: boolean): Task => {
+        if (task.isQueryContextOnly) isContextOnly = true;
         if (task.isContextOnly === isContextOnly) return task;
         return { ...task, isContextOnly };
     };
@@ -28,6 +29,7 @@ export const applyFilters = (
     }
 
     const matched = tasks.filter(t => {
+        if (t.isQueryContextOnly) return false;
         const matchesText = !hasTextFilter || t.subject.toLowerCase().includes(lowerText);
         const taskAssignee = t.assignedToId === undefined ? null : t.assignedToId;
         const matchesAssignee = !hasAssigneeFilter || selectedAssigneeIds.includes(taskAssignee);

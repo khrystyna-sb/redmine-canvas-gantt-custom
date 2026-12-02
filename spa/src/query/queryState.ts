@@ -45,7 +45,7 @@ export const setTrackerOverride = (
 ): QueryContext => setOverride(queryContext, 'tracker', override);
 
 export const isQueryModified = (queryContext: QueryContext): boolean =>
-    Object.keys(queryContext.overrides).length > 0;
+    Object.keys(queryContext.overrides).length > 0 || Object.keys(queryContext.customFieldOverrides ?? {}).length > 0;
 
 const setOverride = <K extends OverrideKey>(
     queryContext: QueryContext,
@@ -61,7 +61,7 @@ const setOverride = <K extends OverrideKey>(
     }
 
     return {
-        baseQueryId: queryContext.baseQueryId,
+        ...queryContext,
         overrides
     };
 };

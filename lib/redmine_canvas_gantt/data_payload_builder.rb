@@ -11,10 +11,19 @@ module RedmineCanvasGantt
       @authorization_policy = authorization_policy || MutationAuthorizationPolicy.new(current_user: current_user)
     end
 
-    def build(project:, permissions:, project_ids:, issues:, filter_option_projects:, filter_option_assignees:, filter_option_trackers: nil, initial_state: nil, query_context: nil, warnings: [], baseline: nil, business_calendar: nil, relations: nil, spent_hours_by_issue_id: nil)
+    def build(project:, permissions:, project_ids:, issues:, filter_option_projects:, filter_option_assignees:, filter_option_trackers: nil, initial_state: nil, query_context: nil, warnings: [], baseline: nil, business_calendar: nil, relations: nil, spent_hours_by_issue_id: nil, context_issues: [], custom_field_options: nil, custom_column_fields: nil)
+      tasks = build_tasks(issues, spent_hours_by_issue_id: spent_hours_by_issue_id)
+      tasks.concat(build_tasks(context_issues).map { |task| task.merge(is_context_only: true, editable: false, can_log_time: false) }) if context_issues.any?
+      if custom_field_options
+        display_values = @custom_field_extractor.build_display_values(issues + context_issues)
+        tasks.each do |task|
+          fields = display_values[task[:id]]
+          task[:custom_field_display] = fields if fields.present?
+        end
+      end
       {
-        tasks: build_tasks(issues, spent_hours_by_issue_id: spent_hours_by_issue_id),
-        custom_fields: @custom_field_extractor.build_project_custom_fields(project_ids, issues),
+        tasks: tasks,
+        custom_fields: @custom_field_extractor.build_column_metadata(custom_column_fields || []),
         relations: relations ? build_relations_from(relations) : build_relations(issues),
         versions: build_versions(project_ids),
         filter_options: build_filter_options(
@@ -27,6 +36,7 @@ module RedmineCanvasGantt
         permissions: permissions,
         initial_state: initial_state,
         query_context: query_context,
+        custom_field_options: custom_field_options,
         baseline: build_baseline_payload(baseline),
         businessCalendar: business_calendar,
         warnings: warnings.presence

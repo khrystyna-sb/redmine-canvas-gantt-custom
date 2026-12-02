@@ -1,3 +1,5 @@
+import type { CustomFieldKey } from '../../query/customFieldFilters';
+import { formatCustomFieldCellValue } from '../../components/sidebar/sidebarColumns';
 import type { FilterProjectOption, LayoutRow, Relation, Task, Version } from '../../types';
 import { i18n } from '../../utils/i18n';
 import type { CustomFieldMeta } from '../../types/editMeta';
@@ -51,6 +53,13 @@ export const buildDependencyComponents = (tasks: Task[], relations: Relation[]):
     return components;
 };
 
+export const customFieldGroupKey = (task: Task, field: CustomFieldKey): string => {
+    const id = field.slice(3);
+    const values = task.customFieldDisplay?.[id]?.map(([value]) => value) ??
+        (task.customFieldValues?.[id] ? [task.customFieldValues[id]] : []);
+    return `${field}:${JSON.stringify(values.slice().sort())}`;
+};
+
 export const buildLayout = (
     tasks: Task[],
     relations: Relation[],
@@ -67,20 +76,22 @@ export const buildLayout = (
     sortConfig: SortConfig,
     allTasks: Task[],
     customFields: CustomFieldMeta[],
-    projectOptions: FilterProjectOption[] = []
+    projectOptions: FilterProjectOption[] = [],
+    groupByCustomField?: CustomFieldKey | null
 ): { tasks: Task[]; layoutRows: LayoutRow[]; rowCount: number } => {
     const ASSIGNEE_GROUP_PREFIX = 'assignee:';
     const UNASSIGNED_GROUP_ID = 'none';
-    const groupingMode: 'none' | 'project' | 'assignee' = groupByAssignee ? 'assignee' : (groupByProject ? 'project' : 'none');
+    const groupingMode = groupByCustomField ? 'custom' : (groupByAssignee ? 'assignee' : (groupByProject ? 'project' : 'none'));
 
     const toAssigneeId = (task: Task) => (task.assignedToId === undefined || task.assignedToId === null ? UNASSIGNED_GROUP_ID : String(task.assignedToId));
     const toAssigneeGroupKey = (assigneeId: string) => `${ASSIGNEE_GROUP_PREFIX}${assigneeId}`;
     const toGroupKey = (task: Task) => {
+        if (groupByCustomField) return customFieldGroupKey(task, groupByCustomField);
         if (groupingMode === 'project') return task.projectId ?? 'default_project';
         if (groupingMode === 'assignee') return toAssigneeGroupKey(toAssigneeId(task));
         return '_global';
     };
-    const toHeaderKind = () => groupingMode === 'assignee' ? 'assignee' : 'project';
+    const toHeaderKind = () => groupingMode === 'none' ? 'project' : groupingMode;
 
     const assigneeNameById = new Map<string, string>();
     assigneeNameById.set(UNASSIGNED_GROUP_ID, i18n.t('label_unassigned') || 'Unassigned');
@@ -95,11 +106,21 @@ export const buildLayout = (
     const nodeMap = new Map<string, { task: Task; children: string[] }>();
     normalizedTasks.forEach((task) => nodeMap.set(task.id, { task, children: [] }));
 
+    const groupKeys = new Map(normalizedTasks.map(task => [task.id, toGroupKey(task)]));
+    const groupBounds = new Map<string, { start?: number; due?: number }>();
     const groupOrder = new Map<string, number>();
     const groupRoots = new Map<string, string[]>();
 
     normalizedTasks.forEach((task, index) => {
-        const groupKey = toGroupKey(task);
+        const groupKey = groupKeys.get(task.id)!;
+        const bounds = groupBounds.get(groupKey) ?? {};
+        if (task.startDate !== undefined && Number.isFinite(task.startDate)) {
+            bounds.start = Math.min(bounds.start ?? task.startDate, task.startDate);
+        }
+        if (task.dueDate !== undefined && Number.isFinite(task.dueDate)) {
+            bounds.due = Math.max(bounds.due ?? task.dueDate, task.dueDate);
+        }
+        groupBounds.set(groupKey, bounds);
         if (!groupOrder.has(groupKey)) {
             groupOrder.set(groupKey, index);
         }
@@ -108,7 +129,7 @@ export const buildLayout = (
 
         if (task.parentId && nodeMap.has(task.parentId)) {
             const parentNode = nodeMap.get(task.parentId);
-            const sameGroup = parentNode && toGroupKey(parentNode.task) === groupKey;
+            const sameGroup = parentNode && groupKeys.get(parentNode.task.id) === groupKey;
 
             if (groupingMode === 'none' || sameGroup) {
                 parentNode?.children.push(task.id);
@@ -287,7 +308,12 @@ export const buildLayout = (
         const roots = groupRoots.get(groupId) ?? [];
 
         let projectName = '';
-        if (groupingMode === 'assignee') {
+        if (groupByCustomField) {
+            const firstTask = nodeMap.get(roots[0] ?? '')?.task;
+            const meta = customFieldMetaById.get(groupByCustomField.slice(3));
+            const label = firstTask && meta ? formatCustomFieldCellValue(firstTask, meta) : '-';
+            projectName = label === '-' ? (i18n.t('label_custom_field_empty') || '(Empty)') : label;
+        } else if (groupingMode === 'assignee') {
             const assigneeId = groupId.replace(ASSIGNEE_GROUP_PREFIX, '');
             projectName = assigneeNameById.get(assigneeId) || (i18n.t('label_unassigned') || 'Unassigned');
         } else {
@@ -320,21 +346,7 @@ export const buildLayout = (
         const shouldGroupByGroup = groupingMode !== 'none';
 
         if (shouldGroupByGroup) {
-            let projectStart: number | undefined;
-            let projectDue: number | undefined;
-
-            nodeMap.forEach(node => {
-                if (toGroupKey(node.task) === groupId) {
-                    const taskStart = node.task.startDate;
-                    const taskDue = node.task.dueDate;
-                    if (taskStart !== undefined && Number.isFinite(taskStart)) {
-                        projectStart = projectStart === undefined ? taskStart : Math.min(projectStart, taskStart);
-                    }
-                    if (taskDue !== undefined && Number.isFinite(taskDue)) {
-                        projectDue = projectDue === undefined ? taskDue : Math.max(projectDue, taskDue);
-                    }
-                }
-            });
+            const bounds = groupBounds.get(groupId);
 
             layoutRows.push({
                 type: 'header',
@@ -342,8 +354,8 @@ export const buildLayout = (
                 projectName,
                 groupKind: toHeaderKind(),
                 rowIndex,
-                startDate: projectStart,
-                dueDate: projectDue
+                startDate: bounds?.start,
+                dueDate: bounds?.due
             });
             rowIndex += 1;
         }

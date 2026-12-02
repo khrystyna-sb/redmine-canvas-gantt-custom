@@ -5,7 +5,7 @@ RSpec.describe RedmineCanvasGantt::DataPayloadBuilder do
     it 'serializes project, membership-derived assignee, and tracker filter options' do
       custom_field_extractor = instance_double(
         RedmineCanvasGantt::CustomFieldExtractor,
-        build_project_custom_fields: []
+        build_column_metadata: []
       )
       current_user = instance_double(User)
       builder = described_class.new(custom_field_extractor: custom_field_extractor, current_user: current_user)
@@ -45,7 +45,7 @@ RSpec.describe RedmineCanvasGantt::DataPayloadBuilder do
     it 'builds tracker candidates from the project configuration set' do
       custom_field_extractor = instance_double(
         RedmineCanvasGantt::CustomFieldExtractor,
-        build_project_custom_fields: []
+        build_column_metadata: []
       )
       builder = described_class.new(custom_field_extractor: custom_field_extractor, current_user: instance_double(User))
       allow(builder).to receive(:build_versions).with([1, 2]).and_return([])
@@ -77,7 +77,7 @@ RSpec.describe RedmineCanvasGantt::DataPayloadBuilder do
       builder = described_class.new(
         custom_field_extractor: instance_double(
           RedmineCanvasGantt::CustomFieldExtractor,
-          build_project_custom_fields: []
+          build_column_metadata: []
         ),
         current_user: instance_double(User)
       )
@@ -108,7 +108,7 @@ RSpec.describe RedmineCanvasGantt::DataPayloadBuilder do
       builder = described_class.new(
         custom_field_extractor: instance_double(
           RedmineCanvasGantt::CustomFieldExtractor,
-          build_project_custom_fields: []
+          build_column_metadata: []
         ),
         current_user: instance_double(User)
       )

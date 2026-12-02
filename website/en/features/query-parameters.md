@@ -30,6 +30,10 @@ The saved query is the base condition. Explicit URL filters override matching fi
 | `c[]` | Visible columns; compatible with Redmine `c[]` |
 | `show_subprojects` | `0` hides them; omitted or `1` shows them |
 
+### Custom fields (development branch)
+
+Direct URLs use `set_filter=1&f[]=cf_42&op[cf_42]=%3D&v[cf_42][]=me` for a User field with ID 42. Repeat `v[cf_42][]` for multiple values. `group_by=cf_42` groups by an eligible field, and `c[]=cf_42` shows the column. Canvas Gantt adds `canvas_without_cf[]=cf_42` when you remove an inherited custom-field condition. The recipient's Redmine permissions determine which query and field data can be opened.
+
 ## Redmine issue-list compatibility
 
 Supported parameters are `set_filter=1`, `f[]`, `op[field]`, `v[field][]`, `c[]`, `group_by`, and `sort`. Supported fields are `status_id`, `assigned_to_id`, `project_id`, `fixed_version_id`, `tracker_id`, and `subproject_id`. `tracker_id` supports `=` and `*`; Canvas URLs use `tracker_ids[]`.

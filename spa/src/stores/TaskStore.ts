@@ -1,3 +1,4 @@
+import { isCustomFieldKey, type CustomFieldFilters, type CustomFieldKey, type CustomFieldOptions, type GroupBy } from '../query/customFieldFilters';
 import { create } from 'zustand';
 import type { FilterOptions, Task, PersistedTaskState, Relation, DraftRelation, Viewport, ViewMode, ZoomLevel, LayoutRow, Version, TaskStatus, SavedQuery } from '../types';
 import { ZOOM_SCALES } from '../utils/grid';
@@ -11,7 +12,7 @@ import type { MoveTaskAsChildResult } from '../types';
 import type { CustomFieldMeta } from '../types/editMeta';
 import type { BusinessCalendarDiagnostic } from '../types/businessCalendar';
 import type { LayoutState, SortConfig } from './taskStore/types';
-import { buildLayout, getVersionRowId, NO_VERSION_ID } from './taskStore/layout';
+import { customFieldGroupKey, buildLayout, getVersionRowId, NO_VERSION_ID } from './taskStore/layout';
 import { applyFilters } from './taskStore/filters';
 import { isDescendantTask, tailDisplayOrderForParent, tailDisplayOrderForRoot } from './taskStore/hierarchy';
 import {
@@ -253,7 +254,10 @@ export interface TaskState {
     rowCount: number;
     groupByProject: boolean;
     groupByAssignee: boolean;
-    explicitGroupByOverride: 'project' | 'assignee' | null | undefined;
+    groupByCustomField: CustomFieldKey | null;
+    customFilters: CustomFieldFilters;
+    customFieldOptions: CustomFieldOptions;
+    explicitGroupByOverride: GroupBy | undefined;
     showVersions: boolean;
     organizeByDependency: boolean;
     viewportFromStorage: boolean;
@@ -373,6 +377,8 @@ export interface TaskState {
     setZoomLevel: (level: ZoomLevel) => void;
     setGroupByProject: (grouped: boolean) => void;
     setGroupByAssignee: (grouped: boolean) => void;
+    setGroupByCustomField: (field: CustomFieldKey | null) => void;
+    applyCustomFieldFilters: (filters: CustomFieldFilters) => Promise<void>;
     setOrganizeByDependency: (enabled: boolean) => void;
     setCurrentProjectId: (id: string) => void;
     toggleProjectExpansion: (projectId: string) => void;
@@ -497,6 +503,7 @@ const resolveLayoutState = (state: LayoutState, overrides: Partial<LayoutState> 
     filterOptions: overrides.filterOptions ?? state.filterOptions ?? { projects: [], assignees: [] },
     groupByProject: overrides.groupByProject ?? state.groupByProject,
     groupByAssignee: overrides.groupByAssignee ?? state.groupByAssignee,
+    groupByCustomField: overrides.groupByCustomField === undefined ? state.groupByCustomField : overrides.groupByCustomField,
     showVersions: overrides.showVersions ?? state.showVersions,
     organizeByDependency: overrides.organizeByDependency ?? state.organizeByDependency,
     projectExpansion: overrides.projectExpansion ?? state.projectExpansion,
@@ -542,7 +549,8 @@ const buildLayoutFromState = (state: LayoutState, overrides: Partial<LayoutState
         layoutState.sortConfig,
         layoutState.allTasks,
         layoutState.customFields,
-        layoutState.filterOptions.projects
+        layoutState.filterOptions.projects,
+        layoutState.groupByCustomField
     );
 };
 
@@ -683,7 +691,8 @@ const buildAllExpandedStates = (state: TaskState, expanded: boolean) => {
     };
 };
 
-const getTaskGroupKey = (task: Task, state: Pick<TaskState, 'groupByAssignee' | 'groupByProject'>): string => {
+const getTaskGroupKey = (task: Task, state: Pick<TaskState, 'groupByAssignee' | 'groupByProject' | 'groupByCustomField'>): string => {
+    if (state.groupByCustomField) return customFieldGroupKey(task, state.groupByCustomField);
     if (state.groupByAssignee) {
         const assigneeId = task.assignedToId === undefined || task.assignedToId === null
             ? 'none'
@@ -698,7 +707,7 @@ const getTaskGroupKey = (task: Task, state: Pick<TaskState, 'groupByAssignee' | 
     return '_global';
 };
 
-const getLayoutRootForTask = (task: Task, taskById: Map<string, Task>, state: Pick<TaskState, 'groupByAssignee' | 'groupByProject'>): Task => {
+const getLayoutRootForTask = (task: Task, taskById: Map<string, Task>, state: Pick<TaskState, 'groupByAssignee' | 'groupByProject' | 'groupByCustomField'>): Task => {
     let root = task;
     let currentParentId = task.parentId;
     const targetGroupKey = getTaskGroupKey(task, state);
@@ -706,7 +715,7 @@ const getLayoutRootForTask = (task: Task, taskById: Map<string, Task>, state: Pi
     while (currentParentId) {
         const parentTask = taskById.get(currentParentId);
         if (!parentTask) break;
-        if (!state.groupByProject && !state.groupByAssignee) {
+        if (!state.groupByProject && !state.groupByAssignee && !state.groupByCustomField) {
             root = parentTask;
             currentParentId = parentTask.parentId;
             continue;
@@ -766,6 +775,8 @@ const buildApiDataPatch = (data: ApiData, state: TaskState, readContext?: ReadCo
     const confirmedScope = data.projectScope;
     const filterOptions = data.filterOptions ?? EMPTY_FILTER_OPTIONS;
     const customFields = data.customFields ?? [];
+    const customFieldOptions = data.customFieldOptions ?? state.customFieldOptions;
+    const explicitGroup = state.explicitGroupByOverride;
     const versions = data.versions ?? [];
     const relations = data.relations ?? [];
     const serverTasks = (data.tasks ?? []).filter(task => !state.taskTombstones[task.id]);
@@ -790,8 +801,8 @@ const buildApiDataPatch = (data: ApiData, state: TaskState, readContext?: ReadCo
     ];
     const nextResolved: ResolvedQueryState = {
         ...(data.initialState ?? toResolvedQueryStateFromStore(state)),
-        ...(state.explicitGroupByOverride !== undefined
-            ? { groupBy: state.explicitGroupByOverride }
+        ...(explicitGroup !== undefined && (!isCustomFieldKey(explicitGroup) || customFieldOptions.groupable.some(({ field }) => field === explicitGroup))
+            ? { groupBy: explicitGroup }
             : {}),
         // A Saved Query can define Redmine's project_id filter, but it must not
         // replace the independent Canvas project scope.
@@ -831,6 +842,7 @@ const buildApiDataPatch = (data: ApiData, state: TaskState, readContext?: ReadCo
         customFields,
         groupByProject: queryState.groupByProject,
         groupByAssignee: queryState.groupByAssignee,
+        groupByCustomField: queryState.groupByCustomField ?? null,
         showSubprojects: queryState.showSubprojects,
         sortConfig,
         selectedAssigneeIds: queryState.selectedAssigneeIds,
@@ -855,6 +867,7 @@ const buildApiDataPatch = (data: ApiData, state: TaskState, readContext?: ReadCo
         sortConfig,
         groupByProject: queryState.groupByProject,
         groupByAssignee: queryState.groupByAssignee,
+        groupByCustomField: queryState.groupByCustomField ?? null,
         showSubprojects: queryState.showSubprojects,
         visibleColumns: useUIStore.getState().columnsExplicitInQuery ? useUIStore.getState().visibleColumns : undefined,
         columnsExplicitInQuery: useUIStore.getState().columnsExplicitInQuery
@@ -867,6 +880,8 @@ const buildApiDataPatch = (data: ApiData, state: TaskState, readContext?: ReadCo
             ...querySyncState,
             ...queryContextPatch(queryContext),
             initialDataLoaded: true,
+            customFilters: data.initialState?.customFilters ?? {},
+            customFieldOptions,
             allTasks: tasks,
             relations,
             versions,
@@ -1203,6 +1218,7 @@ const getTaskFocusTimestamp = (task: Task): number => {
 };
 
 const matchesTaskFilters = (task: Task, state: TaskState): boolean => {
+    if (task.isQueryContextOnly) return false;
     const lowerText = state.filterText.toLowerCase();
     const hasTextFilter = Boolean(lowerText);
     const hasAssigneeFilter = state.selectedAssigneeIds.length > 0;
@@ -1240,6 +1256,7 @@ const taskFieldsAffectLayout = (
     }
     const projectNameChanged = changedFields.has('projectName') && changedTaskNames?.projectName === true;
     const assigneeNameChanged = changedFields.has('assignedToName') && changedTaskNames?.assignedToName === true;
+    if (state.groupByCustomField && changedFields.has('customFieldValues')) return true;
     if ((state.groupByProject && projectNameChanged) || (state.groupByAssignee && assigneeNameChanged)) {
         return true;
     }
@@ -1444,6 +1461,9 @@ export const useTaskStore = create<TaskState>((set, get) => {
     rowCount: 0,
     groupByProject: true,
     groupByAssignee: false,
+    groupByCustomField: null,
+    customFilters: {},
+    customFieldOptions: { filters: [], groupable: [] },
     explicitGroupByOverride: undefined,
     showVersions: preferences.showVersions ?? true,
     organizeByDependency: preferences.organizeByDependency ?? false,
@@ -1623,6 +1643,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const queryContext = resolvedStateToQueryContext(resolved);
         const groupByProject = queryState.groupByProject;
         const groupByAssignee = queryState.groupByAssignee;
+        const groupByCustomField = queryState.groupByCustomField ?? null;
         const showSubprojects = queryState.showSubprojects;
         const sortConfig = queryState.sortConfig ?? { key: 'startDate', direction: 'asc' };
         const selectedStatusIds = queryState.selectedStatusIds;
@@ -1635,6 +1656,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const layout = buildLayoutFromState(state, {
             groupByProject,
             groupByAssignee,
+            groupByCustomField,
             showSubprojects,
             sortConfig,
             selectedAssigneeIds,
@@ -1657,6 +1679,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
             selectedTrackerIds,
             groupByProject,
             groupByAssignee,
+            groupByCustomField,
             showSubprojects,
             memberProjectsOnly,
             sortConfig,
@@ -1694,7 +1717,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const currentColumnSource = useUIStore.getState().columnStateSource;
         const shouldApplyQueryColumns = data.initialState?.visibleColumns?.length && (
             readContext?.purpose === 'saved_query'
-            || (isQueryBoundary && currentColumnSource === 'query')
+            || (isQueryBoundary && (currentColumnSource === 'query' || (currentColumnSource !== 'user' && confirmedState.activeQueryId !== null)))
             || (!isQueryBoundary && currentColumnSource !== 'user')
         );
         if (shouldApplyQueryColumns) {
@@ -3323,10 +3346,12 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const nextGroupByAssignee = grouped ? false : state.groupByAssignee;
         const layout = buildLayoutFromState(state, {
             groupByProject: grouped,
+            groupByCustomField: null,
             groupByAssignee: nextGroupByAssignee
         });
         const nextState = {
             groupByProject: grouped,
+            groupByCustomField: null,
             groupByAssignee: nextGroupByAssignee,
             explicitGroupByOverride: grouped ? 'project' as const : (nextGroupByAssignee ? 'assignee' as const : null),
             tasks: layout.tasks,
@@ -3341,11 +3366,13 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const nextShowSubprojects = state.showSubprojects;
         const layout = buildLayoutFromState(state, {
             groupByAssignee: grouped,
+            groupByCustomField: null,
             groupByProject: nextGroupByProject,
             showSubprojects: nextShowSubprojects
         });
         const nextState = {
             groupByAssignee: grouped,
+            groupByCustomField: null,
             groupByProject: nextGroupByProject,
             explicitGroupByOverride: grouped ? 'assignee' as const : (nextGroupByProject ? 'project' as const : null),
             showSubprojects: nextShowSubprojects,
@@ -3356,6 +3383,42 @@ export const useTaskStore = create<TaskState>((set, get) => {
         syncSharedQueryState({ ...state, ...nextState });
         return nextState;
     }),
+    setGroupByCustomField: (field) => set((state) => {
+        const grouping = { groupByProject: false, groupByAssignee: false, groupByCustomField: field };
+        const layout = buildLayoutFromState(state, grouping);
+        const nextState = { ...layout, ...grouping, explicitGroupByOverride: field };
+        syncSharedQueryState({ ...state, ...nextState });
+        return nextState;
+    }),
+    applyCustomFieldFilters: async (filters) => {
+        const state = get();
+        const customFieldOverrides = { ...state.queryContext.customFieldOverrides };
+        for (const [field, filter] of Object.entries(filters)) {
+            if (isCustomFieldKey(field) && filter &&
+                JSON.stringify(filter) !== JSON.stringify(state.customFilters[field])) {
+                customFieldOverrides[field] = filter;
+            }
+        }
+        for (const field of new Set([...Object.keys(state.customFilters), ...Object.keys(customFieldOverrides)])) {
+            if (!isCustomFieldKey(field) || filters[field]) continue;
+            if (state.activeQueryId && state.customFieldOptions.filters.some(option => option.field === field)) {
+                customFieldOverrides[field] = null;
+            } else {
+                delete customFieldOverrides[field];
+            }
+        }
+        const queryContext = { ...state.queryContext, customFieldOverrides };
+        set(queryContextPatch(queryContext));
+        syncSharedQueryState(get());
+        try {
+            await refreshCurrentData('refresh');
+        } catch (error) {
+            if (get().queryContext !== queryContext) return;
+            set(queryContextPatch(state.queryContext));
+            syncSharedQueryState(get());
+            throw error;
+        }
+    },
     setOrganizeByDependency: (enabled) => set((state) => {
         const showVersions = enabled ? false : state.showVersions;
         const layout = buildLayoutFromState(state, { organizeByDependency: enabled, showVersions });
@@ -3417,7 +3480,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     toggleAllExpansion: () => set((state) => {
         // Check if anything is collapsed. If so, expand all. Otherwise, collapse all.
-        const anyProjectCollapsed = (state.groupByProject || state.groupByAssignee) &&
+        const anyProjectCollapsed = (state.groupByProject || state.groupByAssignee || state.groupByCustomField) &&
             Object.keys(state.projectExpansion).length > 0 &&
             Object.values(state.projectExpansion).some(v => v === false);
 
@@ -3774,6 +3837,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const queryContext = selectSavedQuery(queryId);
         const query: ResolvedQueryState = {
             queryId,
+            ...(state.showSubprojects === false ? { showSubprojects: false } : {}),
             ...(state.projectSelectionExplicit ? { canvasProjectIds: state.selectedProjectIds } : {}),
             ...(state.memberProjectsOnly ? { memberProjectsOnly: true } : {})
         };
@@ -3798,6 +3862,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         invalidateDataRequests();
         const state = get();
         const queryContext = clearSavedQueryToStandalone(standaloneOverridesFromState(state));
+        if (Object.keys(state.customFilters).length) queryContext.customFieldOverrides = state.customFilters;
         set({ activeQueryId: null, ...queryContextPatch(queryContext) });
         syncSharedQueryState({ ...get(), activeQueryId: null });
         await refreshCurrentData('saved_query');

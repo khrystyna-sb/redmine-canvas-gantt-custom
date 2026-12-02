@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'project_scope_policy'
+require_relative 'custom_field_query'
 
 module RedmineCanvasGantt
   class QueryStateResolver
@@ -86,7 +87,7 @@ module RedmineCanvasGantt
       @warnings = []
     end
 
-    def resolve(project_ids:, scope_only: false)
+    def resolve(project_ids:, scope_only: false, include_custom_field_options: false)
       state = default_state
       state[:show_subprojects] = resolve_show_subprojects
       state[:member_projects_only] = resolve_member_projects_only
@@ -101,16 +102,19 @@ module RedmineCanvasGantt
         tree_project_ids: tree_project_ids
       )
 
+      @selected_project_ids = selected_project_ids
       query_resolution = resolve_query_resolution
       state.merge!(state_from_query(query_resolution.query)) if query_resolution.query
       state[:query_id] = query_resolution.query_id if query_resolution.query_id
 
       apply_request_overrides!(state)
+      state[:custom_filters] = @effective_custom_filters if @effective_custom_filters.present?
       # Keep the server-enforced project boundary after all request overrides.
       state[:selected_project_ids] = selected_project_ids.map(&:to_s)
       overrides = explicit_query_overrides
       none_filters = overrides.filter_map { |field, value| field if value[:mode] == 'none' }
       none_filters.concat(empty_saved_query_filters(query_resolution.query, overrides))
+      selector_state = query_resolution.query ? state.except(*inherited_selection_keys(overrides)) : state
 
       selector = IssueSelector.new(
         issue_scope: @issue_scope,
@@ -122,13 +126,18 @@ module RedmineCanvasGantt
         query_issue_scope: query_resolution.issue_scope,
         project_ids: selected_project_ids,
         redmine_project_ids: @redmine_project_ids,
-        state: state,
+        state: selector_state,
         none_filters: none_filters,
         scope_only: scope_only
       )
 
       {
         issues: issues,
+        context_issues: if include_custom_field_options && @effective_custom_filters.present?
+                          contextual_parents(issues)
+                        else
+                          []
+                        end,
         spent_hours_by_issue_id: selector.spent_hours_by_issue_id,
         initial_state: state,
         effective_project_ids: selected_project_ids,
@@ -137,6 +146,11 @@ module RedmineCanvasGantt
           member_projects_only: state[:member_projects_only]
         ),
         query_context: query_context(query_resolution),
+        custom_column_fields: include_custom_field_options ? custom_field_query.column_fields : nil,
+        custom_field_options: include_custom_field_options ? {
+          filters: custom_field_query.filters,
+          groupable: custom_field_query.groupable_fields
+        } : nil,
         warnings: @warnings
       }
     end
@@ -207,32 +221,112 @@ module RedmineCanvasGantt
       DEFAULT_STATE.deep_dup
     end
 
+    def contextual_parents(issues)
+      seen = issues.map(&:id).to_set
+      parent_ids = issues.filter_map(&:parent_id).uniq
+      parents = []
+      while (pending = parent_ids.reject { |id| seen.include?(id) }).any?
+        seen.merge(pending)
+        scope = @issue_scope.where(id: pending, project_id: @selected_project_ids).preload(*@issue_includes)
+        batch = if @data_payload_budget
+                  @data_payload_budget.load_records(
+                    scope, resource: 'issues', limit: @data_payload_budget.issue_limit - issues.size - parents.size
+                  )
+                else
+                  scope.to_a
+                end
+        parents.concat(batch)
+        parent_ids = batch.filter_map(&:parent_id).uniq
+      end
+      parents
+    end
+
+    def custom_field_query
+      @custom_field_query ||= CustomFieldQuery.new(project_ids: @selected_project_ids, current_user: @current_user)
+    end
+
+    def inherited_selection_keys(overrides)
+      { status: :selected_status_ids, assignee: :selected_assignee_ids,
+        version: :selected_version_ids, tracker: :selected_tracker_ids }.filter_map do |filter, state_key|
+        state_key unless overrides.key?(filter)
+      end
+    end
+
     def resolve_query_resolution
       query_id = @params[:query_id].presence
-      return QueryResolution.new(issue_scope: nil, query: nil, query_id: nil) unless query_id
-
-      query = IssueQuery.find_by(id: query_id)
-      unless query&.visible?(@current_user)
+      query = IssueQuery.find_by(id: query_id) if query_id
+      if query_id && !(query&.visible?(@current_user) && [nil, @project.id].include?(query.project_id))
         warn_invalid_query_id(query_id)
-        return QueryResolution.new(issue_scope: nil, query: nil, query_id: nil)
+        return QueryResolution.new(issue_scope: [], query: nil, query_id: nil)
       end
 
-      working_query = build_working_query(query)
+      custom_overrides = requested_custom_filter_overrides
+      return QueryResolution.new unless query || custom_overrides.present?
+
+      working_query = query ? build_working_query(query) : IssueQuery.new(name: 'Canvas Gantt', filters: {})
+      query_id = query&.id
+      filters = working_query.filters
+      if custom_overrides.present?
+        filters = filters.deep_dup
+        custom_overrides.each do |field, filter|
+          filter ? filters[field] = filter : filters.delete(field)
+        end
+        working_query.filters = filters
+      end
+      @effective_custom_filters = filters.select do |field, _filter|
+        CustomFieldQuery::FIELD.match?(field) && custom_field_query.filter_available?(field)
+      end
+      @custom_filter_overrides = custom_overrides
+
+      # Native Query#statement can omit unavailable filters (and all filters
+      # when invalid). Reject the result set before building that statement.
+      invalid_fields = filters.keys.reject do |field|
+        native_filter_valid?(working_query, field)
+      end
+      if invalid_fields.any? || !working_query.valid?
+        @warnings << I18n.t(:'canvas_gantt.label_invalid_query_filters')
+        return QueryResolution.new(issue_scope: [], query: query, query_id: query_id)
+      end
+
       QueryResolution.new(
         issue_scope: working_query.base_scope.select(:id),
-        query: working_query,
-        query_id: query.id
+        query: query ? working_query : nil,
+        query_id: query_id
       )
     rescue StandardError => e
       warn_query_resolution_failure(query_id, e)
-      QueryResolution.new(issue_scope: nil, query: nil, query_id: nil)
+      QueryResolution.new(issue_scope: [], query: nil, query_id: nil)
+    end
+
+    def native_filter_valid?(query, field)
+      return false if CustomFieldQuery::FIELD.match?(field) && !custom_field_query.filter_available?(field)
+
+      definition = query.available_filters[field]
+      Array(IssueQuery.operators_by_filter_type[definition&.[](:type)]).include?(query.operator_for(field)) &&
+        query.values_for(field).is_a?(Array) && (field == 'subproject_id' || query.values_for(field).any?)
+    end
+
+    def requested_custom_filter_overrides
+      overrides = Array(@params[:canvas_without_cf]).map(&:to_s).grep(CustomFieldQuery::FIELD).index_with(nil)
+      return overrides unless standard_filtering_enabled?
+
+      standard_filter_fields.grep(CustomFieldQuery::FIELD).each do |field|
+        overrides[field] = {
+          operator: standard_filter_operator(field).to_s,
+          values: standard_filter_values(field).map(&:to_s).presence || ['']
+        }
+      end
+      overrides
     end
 
     def query_context(query_resolution)
+      overrides = explicit_query_overrides
       {
         query_id: query_resolution.query_id,
-        explicit_overrides: explicit_query_overrides
-      }
+        explicit_overrides: overrides
+      }.tap do |context|
+        context[:custom_filter_overrides] = @custom_filter_overrides if @custom_filter_overrides.present?
+      end
     end
 
     def explicit_query_overrides
@@ -337,6 +431,12 @@ module RedmineCanvasGantt
 
     def build_working_query(query)
       working_query = query.dup
+      working_query.visibility = IssueQuery::VISIBILITY_PRIVATE
+      # A global query opened in a project uses that context in Redmine,
+      # except when Canvas explicitly spans projects outside the current tree.
+      if query.project_id || (@selected_project_ids - @descendant_project_ids).empty?
+        working_query.project = @project
+      end
       filters = filtered_query_filters(query.filters || {})
       subproject_filter = standard_subproject_filter_override
       filters['subproject_id'] = subproject_filter if subproject_filter
@@ -376,7 +476,7 @@ module RedmineCanvasGantt
       operator = standard_filter_operator('subproject_id')
       return unless STANDARD_FILTER_OPERATORS.fetch('subproject_id', []).include?(operator)
 
-      { operator: operator, values: standard_filter_values('subproject_id') }
+      { operator: operator, values: standard_filter_values('subproject_id').presence || [''] }
     end
 
     def state_from_query(query)
@@ -384,12 +484,13 @@ module RedmineCanvasGantt
 
       query_state = {
         selected_status_ids: extract_filter_ids(filters['status_id']),
-        selected_assignee_ids: extract_filter_ids(filters['assigned_to_id'], allow_none: true),
+        selected_assignee_ids: extract_filter_ids(filters['assigned_to_id'], allow_none: true, allow_me: true),
         selected_version_ids: extract_filter_ids(filters['fixed_version_id'], allow_none: true).map { |id| id.nil? ? '_none' : id.to_s },
         selected_tracker_ids: extract_filter_ids(filters['tracker_id']),
         sort_config: extract_sort_config(query) || DEFAULT_STATE[:sort_config].deep_dup,
         group_by_project: query.group_by.to_s == 'project',
-        group_by_assignee: query.group_by.to_s == 'assigned_to'
+        group_by_assignee: query.group_by.to_s == 'assigned_to',
+        group_by: custom_group_by(query.group_by)
       }
 
       visible_columns = extract_visible_columns(query)
@@ -430,7 +531,7 @@ module RedmineCanvasGantt
       nil
     end
 
-    def extract_filter_ids(filter, allow_none: false)
+    def extract_filter_ids(filter, allow_none: false, allow_me: false)
       return [] unless filter.is_a?(Hash)
 
       operator = filter[:operator] || filter['operator']
@@ -447,6 +548,9 @@ module RedmineCanvasGantt
         end.compact.tap do |results|
           if allow_none && values.any? { |value| value.to_s == 'none' }
             results << nil
+          end
+          if allow_me && values.include?('me')
+            results.concat([@current_user.id, *@current_user.group_ids])
           end
         end.uniq
       when 'o'
@@ -514,7 +618,11 @@ module RedmineCanvasGantt
     end
 
     def apply_group_by_override!(state)
-      case @params[:group_by].to_s
+      group_by = @params[:group_by].to_s
+      return if group_by.empty?
+
+      state.delete(:group_by)
+      case group_by
       when 'project'
         state[:group_by_project] = true
         state[:group_by_assignee] = false
@@ -524,17 +632,28 @@ module RedmineCanvasGantt
       when 'none'
         state[:group_by_project] = false
         state[:group_by_assignee] = false
-      when '', nil
-        nil
       else
-        @warnings << I18n.t(:'canvas_gantt.label_unsupported_group_ignored', value: @params[:group_by])
+        if (field = custom_group_by(group_by))
+          state[:group_by] = field
+          state[:group_by_project] = state[:group_by_assignee] = false
+        elsif !CustomFieldQuery::FIELD.match?(group_by)
+          @warnings << I18n.t(:'canvas_gantt.label_unsupported_group_ignored', value: group_by)
+        end
       end
+    end
+
+    def custom_group_by(value)
+      return unless CustomFieldQuery::FIELD.match?(value.to_s)
+      return value.to_s if custom_field_query.group_available?(value.to_s)
+
+      @warnings << I18n.t(:'canvas_gantt.label_unavailable_custom_group')
+      nil
     end
 
     def apply_standard_filter_overrides!(state)
       return unless standard_filtering_enabled?
 
-      standard_filter_fields.each do |field|
+      (standard_filter_fields & STANDARD_FILTER_FIELDS).each do |field|
         operator = standard_filter_operator(field)
         next if operator.blank?
 
@@ -676,7 +795,7 @@ module RedmineCanvasGantt
     end
 
     def unsupported_standard_filter_fields
-      standard_filter_fields - STANDARD_FILTER_FIELDS
+      standard_filter_fields.reject { |field| STANDARD_FILTER_FIELDS.include?(field) || CustomFieldQuery::FIELD.match?(field) }
     end
 
     def standard_filter_operator(field)
