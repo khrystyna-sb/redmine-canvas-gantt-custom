@@ -66,4 +66,4 @@ git -C plugins/redmine_canvas_gantt status --short
 <a id="configuration"></a><a id="data-payload-safety-limits"></a><a id="business-calendars"></a><a id="detailed-calendars-with-yaml"></a><a id="one-global-holiday-list-with-csv"></a><a id="generate-yaml-holiday-files"></a><a id="reload-behavior"></a><a id="compatibility-note"></a>
 <a id="docker-quick-start"></a><a id="start-the-stack"></a><a id="load-initial-data"></a><a id="stop-the-stack"></a><a id="development"></a>
 
-[Журнал змін](CHANGELOG.md) · [Результати тестів `0.20.0-custom.1`](TESTING.md) · [Посібник оригінального Canvas Gantt](https://tiohsa.github.io/redmine_canvas_gantt/en/) · [日本語マニュアル](https://tiohsa.github.io/redmine_canvas_gantt/ja/) · [日本語 README](README_ja.md)
+[Журнал змін](CHANGELOG.md) · [Результати тестів `0.20.0-custom.1`](TESTING.md) · [Англійський посібник Canvas Gantt](https://tiohsa.github.io/redmine_canvas_gantt/en/)
