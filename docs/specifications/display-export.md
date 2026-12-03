@@ -18,6 +18,8 @@ Issue-dialog widths are 900 / 1200 / 1500 px, default 1200 px. Height is automat
 
 <a id="保存範囲と優先順位"></a>
 
+With **Show version headers** enabled, Canvas Gantt displays the Redmine version's `effective_date` as a blue link to the version page. The green version summary spans the dates of its tasks and descendants. The link remains available with the version row collapsed. The version edit form and permissions belong to Redmine.
+
 ## Storage scope and precedence
 
 [preferences.ts](../../spa/src/utils/preferences.ts) stores display preferences in the `canvasGantt:preferences` localStorage envelope. Both per-project and shared cross-project display preferences exist. Enabling shared preferences uses that set; switching saves current display preferences to the selected destination. “Shared” means within the same browser profile, not Redmine user settings or distribution to other users/devices. Clearing site data removes them.
