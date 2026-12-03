@@ -28,6 +28,10 @@ To show or hide the **Progress Line**, select it in the toolbar. This line start
 
 In **Settings → Display**, choose **Status** under **Color by**. The **Status colors** legend lists your Redmine statuses, including custom statuses. The default palette uses muted gray for planned work, blue for work in progress and review, purple for QA, green for completed work, and amber for blocked work. Select a swatch to change its color or choose **Reset status colors** to restore the palette. The completed portion is green, with the status color visible along the top edge even at 100%. Both PNG options use the same display. **Default** restores the original chart style.
 
+### Release deadlines in the custom build
+
+With **Show version headers** enabled, a dated Redmine version has a blue diamond and date. Select either to open the version in Redmine. With permission to manage versions, use **Edit** to change the date. The green range tracks the dates of the tasks and subtasks shown under that version. The deadline stays visible when the version row is collapsed.
+
 ### Issue dialog size
 
 Open **Settings** in the toolbar and scroll to **Ticket dialog**. Changes take effect immediately.

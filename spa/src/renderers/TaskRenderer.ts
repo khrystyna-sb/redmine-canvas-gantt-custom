@@ -85,7 +85,8 @@ export class TaskRenderer {
                         const d = LayoutEngine.snapDate(row.dueDate, zoomLevel);
                         const x1 = LayoutEngine.calendarDateToX(s, viewport, 'start') - viewport.scrollX;
                         const x2 = LayoutEngine.calendarDateToX(d, viewport, 'end') - viewport.scrollX;
-                        const y = row.rowIndex * viewport.rowHeight - viewport.scrollY;
+                        const summaryOffset = row.release ? Math.floor(viewport.rowHeight / 4) : 0;
+                        const y = row.rowIndex * viewport.rowHeight - viewport.scrollY + summaryOffset;
                         this.drawVersionSummaryBar(ctx, x1, x2, y, viewport.rowHeight, row.ratioDone ?? 0);
                         if (showTaskTitles) {
                             this.drawSubjectBeforeBar(ctx, { subject: row.name } as Task, x1, y, x2 - x1, viewport.rowHeight);
