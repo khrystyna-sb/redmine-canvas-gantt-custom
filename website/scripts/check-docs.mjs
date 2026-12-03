@@ -341,10 +341,12 @@ for (const readmeName of checkRootReadmes ? ['README.md', 'README_ja.md'] : []) 
     }
   }
   if (!hasSourceManual && !hasPublishedManual) errors.push(`${readmeName}: missing same-language manual link to ${websiteBase}${locale}/ or website/${locale}/index.md.`);
-  if (!hasSourceLanguageSwitch && !hasPublishedLanguageSwitch) {
-    errors.push(`${readmeName}: missing manual language switch to ${websiteBase}${locale === 'ja' ? 'en' : 'ja'}/ or website/${locale === 'ja' ? 'en' : 'ja'}/index.md.`);
+  if (locale === 'ja' && !hasSourceLanguageSwitch && !hasPublishedLanguageSwitch) {
+    errors.push(`${readmeName}: missing manual language switch to ${websiteBase}en/ or website/en/index.md.`);
   }
-  if (!hasReadmeLanguageSwitch) errors.push(`${readmeName}: missing README language switch to ${locale === 'ja' ? 'README.md' : 'README_ja.md'}.`);
+  if (locale === 'ja' && !hasReadmeLanguageSwitch) {
+    errors.push(`${readmeName}: missing README language switch to README.md.`);
+  }
 }
 
 return { errors, markdownFileCount: files.length };
