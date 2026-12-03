@@ -39,4 +39,13 @@ describe('ReleaseMilestones', () => {
         rerender(<ReleaseMilestones rows={[row]} viewport={{ ...viewport, scrollX: 100 }} />);
         expect(screen.queryByRole('link')).toBeNull();
     });
+
+    it('places the deadline in the upper lane even at the compact row height', () => {
+        const compactViewport = { ...viewport, rowHeight: 20 };
+        render(<ReleaseMilestones rows={[{ ...row, startDate: date - day }]} viewport={compactViewport} />);
+
+        const link = screen.getByRole('link');
+        expect(link.style.top).toBe('5px');
+        expect(link.style.lineHeight).toBe('10px');
+    });
 });
