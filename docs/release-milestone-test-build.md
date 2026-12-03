@@ -1,6 +1,6 @@
 # Release milestone test build
 
-Build `0.19.1.release.1` is based on upstream `v0.19.0` (`31a674c1f30919c2657e9d3d5f72f86bfb2dffc8`). See the [README](../README.md) for Git installation, updates, and rollback.
+Build `0.19.1.release.2` is based on upstream `v0.19.0` (`31a674c1f30919c2657e9d3d5f72f86bfb2dffc8`). See the [README](../README.md) for Git installation, updates, and rollback.
 
 ## Acceptance
 
