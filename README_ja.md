@@ -2,20 +2,17 @@
 
 # Redmine Canvas Gantt
 
-Canvas Gantt Custom `0.20.0-custom.1` は、Redmine 6.0、6.1、7.0 向けのガントチャートプラグインを拡張したものです。上流のコミット `b272f91` をベースとしています。リンク先の公開マニュアルは上流版を対象としています。
+Canvas Gantt Custom `0.20.0-custom.2` は、Redmine 6.0、6.1、7.0 向けのガントチャートプラグインを拡張したものです。上流のコミット `b272f91` をベースとしています。リンク先の公開マニュアルは上流版を対象としています。[カスタム版のコミット `26b3238`](https://github.com/khrystyna-sb/redmine-canvas-gantt-custom/commit/26b32385796098f05314f86ce40f68a734e31715)
 
 [日本語マニュアル](https://tiohsa.github.io/redmine_canvas_gantt/ja/) · [English user manual](https://tiohsa.github.io/redmine_canvas_gantt/en/) · [開発者向けガイド](spa/README_ja.md)
 
 詳しい機能、導入、管理手順はマニュアルのナビゲーションから確認できます。
 
 [![License](https://img.shields.io/github/license/tiohsa/redmine_canvas_gantt)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/tiohsa/redmine_canvas_gantt/ci.yml?branch=main\&label=CI)](https://github.com/tiohsa/redmine_canvas_gantt/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/tiohsa/redmine_canvas_gantt)](https://github.com/tiohsa/redmine_canvas_gantt/releases)
 [![Redmine](https://img.shields.io/badge/Redmine-6.0%20%7C%206.1%20%7C%207.0-red)](#必要環境)
 [![Ruby](https://img.shields.io/badge/Ruby-Redmine公式要件に準拠-cc342d)](#必要環境)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933)](#必要環境)
 
-[Redmine プラグインディレクトリ](https://www.redmine.org/plugins/redmine_canvas_gantt) · [リリース](https://github.com/tiohsa/redmine_canvas_gantt/releases) · [Issue](https://github.com/tiohsa/redmine_canvas_gantt/issues) · [English README](README.md)
+[Redmine プラグインディレクトリ](https://www.redmine.org/plugins/redmine_canvas_gantt) · [上流版のリリース](https://github.com/tiohsa/redmine_canvas_gantt/releases) · [上流版の Issue](https://github.com/tiohsa/redmine_canvas_gantt/issues) · [Український README](README.md)
 
 </div>
 
@@ -43,9 +40,8 @@ Canvas Gantt は、Redmine のチケット、権限、保存済みクエリを�
 
 ## カスタム機能
 
-- **ステータスの色分け**では、カスタムステータスを含む各ステータスの色を変更できます。PNG 出力にも現在の色が反映されます。
-- **ワークロードのヒートマップ**では、担当者と日付ごとの予定工数を表示します。担当者ごとに容量を設定できます。
-- **実績を非表示**にすると実績のバー、合計、超過表示が消え、予定工数は引き続き計算されます。
+- **ステータスの色分け**では、カスタムステータスを含む各ステータスの色を変更できます。完了部分は緑で、進捗率が 100% の場合もステータスの色がバーの上端に表示されます。両方の PNG 出力にも反映されます。
+- **リリース期限**を表示するには、**Ver. → バージョンヘッダーを表示**を有効にします。青いひし形と日付から Redmine のバージョン詳細を開けます。管理権限があれば **編集**で期限を変更できます。緑の範囲はチケットと子チケットの日程を示し、バージョンの行を折りたたんでも期限が表示されます。
 
 設定はブラウザーに保存されます。バージョンごとの変更は[変更履歴](CHANGELOG.md)を参照してください。
 
@@ -59,7 +55,7 @@ Canvas Gantt は、Redmine のチケット、権限、保存済みクエリを�
 
 - Redmine 6.0、6.1、7.0 と、その Redmine 版がサポートする Ruby
 - Redmine REST API と、デスクトップ版 Google Chrome または Microsoft Edge
-- Node.js 20 以降は SPA をソースからビルドする場合のみ必要です。同梱済みアセットで通常運用する場合は不要です。
+- SPA をソースからビルドするには Node.js 20.19 以降の 20 系、または 22.12 以降が必要です。同梱済みアセットで通常運用する場合は不要です。
 
 <a id="対応ブラウザ"></a>
 
@@ -73,17 +69,26 @@ DB マイグレーションは不要です。チャートの表示には `view_c
 
 ## インストール
 
-1. カスタム ZIP を展開し、`redmine_canvas_gantt` フォルダーに `init.rb` と `assets/build/.vite/manifest.json` があることを確認します。
-2. このフォルダーを Redmine の `plugins/` に配置し、Redmine を再起動します。ビルド済みアセットが含まれています。DB マイグレーションは不要です。
-3. REST API とプロジェクトの Canvas Gantt モジュールを有効にし、利用ロールに `view_canvas_gantt` を付与します。
+1. Redmine を停止して DB をバックアップし、既存のプラグインのディレクトリを `plugins/` の外に退避します。
+2. Redmine のルートで、ビルド済みアセットを含む `custom` ブランチをクローンします。
+
+   ```sh
+   git clone --branch custom --single-branch \
+     https://github.com/khrystyna-sb/redmine-canvas-gantt-custom.git \
+     plugins/redmine_canvas_gantt
+   ```
+
+3. Redmine を再起動し、管理画面のプラグイン一覧でバージョンを確認します。REST API とプロジェクトの Canvas Gantt モジュールを有効にし、利用ロールに `view_canvas_gantt` を付与します。
 
 ### アップグレード
 
-Redmine のデータベースと既存のプラグインをバックアップします。Redmine を停止し、既存のディレクトリを `plugins/` の外へ移してから、展開したディレクトリに置き換えます。再起動後、テスト用プロジェクトでバージョン、権限、ガント表示、PNG 出力を確認します。
+デプロイで `preview/status-palette` を使用している場合は、取得元を `custom` に切り替えます。手動で既存の `custom` を更新する場合は、Redmine を停止して DB をバックアップし、現在のコミット SHA を控えます。取得元、ブランチ、作業ツリーを確認し、変更がなければ `git -C plugins/redmine_canvas_gantt pull --ff-only` を実行します。
+
+再起動後、検証環境でステータスの色とリリース期限のリンクを確認します。Redmine `6.0.6`、`6.1.2`、`7.0.0` の互換性チェックは通過しています。[GitHub Actions の結果](https://github.com/khrystyna-sb/redmine-canvas-gantt-custom/actions/runs/47128514336)
 
 ### ロールバック
 
-Redmine を停止し、カスタム版を `plugins/` の外へ移動します。旧版を元の場所に戻して再起動します。ベースラインを保持するため、プラグイン設定を残します。アンインストールタスクは完全に削除する場合にのみ実行します。
+Redmine を停止し、退避したディレクトリを元の場所に戻します。Git で更新した場合は、作業ツリーを確認して控えておいたコミット SHA に切り替えます。ベースラインを保持するためにプラグイン設定を残し、Redmine を再起動します。
 
 ### アンインストール
 
