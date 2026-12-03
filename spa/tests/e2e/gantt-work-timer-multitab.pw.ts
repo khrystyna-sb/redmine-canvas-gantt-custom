@@ -13,6 +13,7 @@ const dismissRunningNoticeIfPresent = async (
   page: Page,
   canonicalIssueId: number | string,
 ): Promise<void> => {
+  await expect(page.getByTestId('timer-start-modal')).toBeHidden();
   const notice = page.getByTestId('timer-notice-modal');
 
   if (!(await notice.isVisible().catch(() => false))) {
@@ -87,6 +88,11 @@ test('serializes simultaneous timer starts and synchronizes the winner across ta
     expect(pageB.getByTestId('global-timer')).toBeVisible(),
   ]);
   await expect(pageA.getByTestId('global-timer-subject')).toHaveText(await pageB.getByTestId('global-timer-subject').innerText());
+
+  await Promise.all([
+    dismissRunningNoticeIfPresent(pageA, canonical.issueId),
+    dismissRunningNoticeIfPresent(pageB, canonical.issueId),
+  ]);
 
   await Promise.all([
     pageA.getByTestId('global-timer-quick-extend').click(),
