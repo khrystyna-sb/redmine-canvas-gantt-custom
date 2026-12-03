@@ -62,7 +62,10 @@ export class TaskRenderer {
 
         const visibleTasks = LayoutEngine.sliceTasksInRowRange(tasks, startRow, endRow);
 
-        const xTodayLine = LayoutEngine.calendarDateToX(today, viewport, 'end') - viewport.scrollX;
+        const delayDate = statusColors === undefined ? today : undefined;
+        const delayEnd = delayDate === undefined
+            ? undefined
+            : LayoutEngine.calendarDateToX(delayDate, viewport, 'end') - viewport.scrollX;
 
         const showDependencyIndicators = zoomLevel === 0 || zoomLevel === 1;
         const dependencySummary = showDependencyIndicators ? buildDependencySummary(tasks, relations) : null;
@@ -109,7 +112,7 @@ export class TaskRenderer {
             if (Number.isFinite(task.startDate) && Number.isFinite(task.dueDate)) {
                 const bounds = LayoutEngine.getTaskBounds(task, viewport, 'bar', zoomLevel);
                 // Requirement 6.1: Parent tasks drawn as Redmine standard summary bar
-                const barBounds = this.drawRedmineTaskBar(ctx, task, bounds.x, bounds.y, bounds.width, bounds.height, xTodayLine, statusColor);
+                const barBounds = this.drawRedmineTaskBar(ctx, task, bounds.x, bounds.y, bounds.width, bounds.height, delayEnd, statusColor);
 
                 if (showDependencyIndicators && dependencySummary) {
                     const summary = dependencySummary.get(task.id);
@@ -144,7 +147,7 @@ export class TaskRenderer {
                 // Position orphan points at the center of the day cell.
                 const startDate = LayoutEngine.snapDate(task.startDate, zoomLevel);
                 const startX = LayoutEngine.calendarDateToX(startDate, viewport, 'center') - viewport.scrollX;
-                this.drawTaskAsPoint(ctx, task, startX, rowY, viewport.rowHeight, 'triangle_right', today, statusColor);
+                this.drawTaskAsPoint(ctx, task, startX, rowY, viewport.rowHeight, 'triangle_right', delayDate, statusColor);
 
                 if (showTaskBarDates) {
                     this.drawTaskBarDates(ctx, task, {
@@ -174,7 +177,7 @@ export class TaskRenderer {
                 // Position orphan points at the center of the day cell.
                 const dueDate = LayoutEngine.snapDate(task.dueDate, zoomLevel);
                 const dueX = LayoutEngine.calendarDateToX(dueDate, viewport, 'center') - viewport.scrollX;
-                this.drawTaskAsPoint(ctx, task, dueX, rowY, viewport.rowHeight, 'diamond', today, statusColor);
+                this.drawTaskAsPoint(ctx, task, dueX, rowY, viewport.rowHeight, 'diamond', delayDate, statusColor);
 
                 if (showTaskBarDates) {
                     this.drawTaskBarDates(ctx, task, {
@@ -330,7 +333,7 @@ export class TaskRenderer {
         y: number,
         width: number,
         height: number,
-        xToday: number,
+        delayEnd: number | undefined,
         statusColor?: string
     ) {
         // === 1. Calculation & Pixel Snapping ===
@@ -350,15 +353,6 @@ export class TaskRenderer {
         // Progress (Internal Rectangle)
         const ratio = Math.max(0, Math.min(100, task.ratioDone));
         const progressWidth = Math.floor(baseWidth * (ratio / 100));
-
-        // Delay (Hatched Rectangle)
-        const delayStartX = baseX + progressWidth;
-        const delayEndX = Math.min(xToday, baseX + baseWidth);
-        let delayWidth = 0;
-
-        if (delayEndX > delayStartX) {
-            delayWidth = delayEndX - delayStartX;
-        }
 
         // === 2. Drawing (Z-Order) ===
         const radius = Math.min(6, currentBarHeight / 2);
@@ -393,9 +387,13 @@ export class TaskRenderer {
             ctx.fill();
         }
 
-        // 3. Delay Section - Red Hatched
-        if (delayWidth > 0) {
-            this.drawHatchedRect(ctx, delayStartX, barY, delayWidth, currentBarHeight);
+        // 3. Delay hatching in Default mode.
+        if (delayEnd !== undefined) {
+            const delayStartX = baseX + progressWidth;
+            const delayWidth = Math.min(delayEnd, baseX + baseWidth) - delayStartX;
+            if (delayWidth > 0) {
+                this.drawHatchedRect(ctx, delayStartX, barY, delayWidth, currentBarHeight);
+            }
         }
 
         // 4. & 5. End Caps (Parent Only)
@@ -521,7 +519,7 @@ export class TaskRenderer {
         y: number,
         rowHeight: number,
         shape: 'diamond' | 'triangle_left' | 'triangle_right' = 'diamond',
-        today: CalendarDate,
+        delayDate: CalendarDate | undefined,
         statusColor?: string
     ) {
         if (!Number.isFinite(x)) return;
@@ -539,7 +537,7 @@ export class TaskRenderer {
 
         if (task.ratioDone === 100) {
             color = TaskRenderer.DONE_GREEN;
-        } else if (taskDate !== undefined && taskDate < today) {
+        } else if (delayDate !== undefined && taskDate !== undefined && taskDate < delayDate) {
             // date is in the past and not done
             color = TaskRenderer.DELAY_RED;
             isDelayed = true;
@@ -558,7 +556,7 @@ export class TaskRenderer {
             } else {
                 this.defineDiamondPath(path, x, centerY, diamondSize);
             }
-            this.drawHatchedPath(ctx, path, x, centerY, diamondSize, statusColor);
+            this.drawHatchedPath(ctx, path, x, centerY, diamondSize);
         } else {
             const showBorder = false;
             if (shape === 'triangle_left') {
@@ -615,10 +613,9 @@ export class TaskRenderer {
         path.closePath();
     }
 
-    private drawHatchedPath(ctx: CanvasRenderingContext2D, path: Path2D, x: number, y: number, size: number, statusColor?: string) {
+    private drawHatchedPath(ctx: CanvasRenderingContext2D, path: Path2D, x: number, y: number, size: number) {
         ctx.save();
         ctx.clip(path);
-        if (statusColor) ctx.fill(path);
 
         ctx.strokeStyle = '#e03e3e'; // Darker red for stripes
         ctx.lineWidth = 1;

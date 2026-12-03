@@ -44,7 +44,7 @@ const openWorkload = async (page: Page) => {
   await page.getByLabel('Show Workload Pane').check();
 };
 
-const countCustomPixels = async (page: Page, entry: string) => {
+const countExportedColors = async (page: Page, entry: string) => {
   await page.getByTestId('export-menu-button').click();
   const received = page.waitForEvent('download');
   await page.getByRole('button', { name: entry, exact: true }).click();
@@ -58,11 +58,16 @@ const countCustomPixels = async (page: Page, entry: string) => {
     ctx.drawImage(image, 0, 0);
     const colors = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     image.close();
-    let count = 0;
+    let custom = 0;
+    let delayRed = 0;
     for (let offset = 0; offset < colors.length; offset += 4) {
-      if (colors[offset] === 209 && colors[offset + 1] === 37 && colors[offset + 2] === 199) count++;
+      const red = colors[offset];
+      const green = colors[offset + 1];
+      const blue = colors[offset + 2];
+      if (red === 209 && green === 37 && blue === 199) custom++;
+      if (red > 155 && red > green + 55 && red > blue + 55) delayRed++;
     }
-    return count;
+    return { custom, delayRed };
   }, base64);
 };
 
@@ -75,7 +80,8 @@ test.beforeEach(async ({ page }) => {
   await alignTimeline(page);
 });
 
-test('persists status colors and exports the configured RGB in both PNGs', async ({ page }) => {
+test('persists status colors and omits delay hatching from both Status PNGs', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 1, 3, 12));
   await page.getByTestId('display-settings-menu-button').click();
   await page.getByRole('combobox', { name: 'Color by' }).selectOption('status');
   await expect(page.getByRole('group', { name: 'Status colors' })).toBeVisible();
@@ -90,8 +96,16 @@ test('persists status colors and exports the configured RGB in both PNGs', async
   await expect(page.getByLabel('Ready for review', { exact: true })).toHaveValue(customColor);
   await page.getByTestId('display-settings-menu-button').click();
 
-  expect(await countCustomPixels(page, 'Export PNG')).toBeGreaterThan(20);
-  expect(await countCustomPixels(page, 'Export full PNG')).toBeGreaterThan(20);
+  for (const entry of ['Export PNG', 'Export full PNG']) {
+    const colors = await countExportedColors(page, entry);
+    expect(colors.custom).toBeGreaterThan(20);
+    expect(colors.delayRed).toBe(0);
+  }
+
+  await page.getByTestId('display-settings-menu-button').click();
+  await page.getByRole('combobox', { name: 'Color by' }).selectOption('default');
+  await page.getByTestId('display-settings-menu-button').click();
+  expect((await countExportedColors(page, 'Export PNG')).delayRed).toBeGreaterThan(0);
 });
 
 test('applies capacity and status filters and preserves workload modes on reload', async ({ page }) => {

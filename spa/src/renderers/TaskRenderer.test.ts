@@ -73,7 +73,7 @@ describe('TaskRenderer', () => {
         expect(colors).toEqual(['#123456', '#abcdef']);
     });
 
-    it.each([0, 35, 100])('preserves the status color while showing %i percent in green', (ratioDone) => {
+    it.each([0, 35, 100])('shows %i percent in green on an overdue status-colored bar without hatching', (ratioDone) => {
         const ctx = buildContext();
         const barColors: string[] = [];
         const progressColors: string[] = [];
@@ -84,10 +84,11 @@ describe('TaskRenderer', () => {
         new TaskRenderer(canvas).render(
             { ...viewport, scale: 30 / ONE_DAY }, [{ ...buildTask(), ratioDone }],
             1, 2, [], [], false, false, true, null, false, true, true,
-            addCalendarDays(TEST_START_DATE, -1), { 1: '#658ede' }
+            addCalendarDays(TEST_DUE_DATE, 1), { 1: '#658ede' }
         );
 
         expect(barColors).toEqual(['#658ede']);
+        expect(ctx.stroke).not.toHaveBeenCalled();
         if (ratioDone === 0) {
             expect(progressColors).toEqual([]);
             return;
@@ -202,6 +203,24 @@ describe('TaskRenderer', () => {
 
         expect(drawHatchedPath).toHaveBeenCalledTimes(expectedDelayed ? 1 : 0);
         vi.unstubAllGlobals();
+    });
+
+    it('draws past one-date markers and bars without a status ID as solid shapes in Status mode', () => {
+        const ctx = buildContext();
+        const colors: string[] = [];
+        vi.mocked(ctx.fill).mockImplementation(() => { colors.push(String(ctx.fillStyle)); });
+        const canvas = { width: 800, height: 600, getContext: () => ctx } as unknown as HTMLCanvasElement;
+        const tasks = [
+            { ...buildTask(), dueDate: undefined },
+            { ...buildTask(), id: '2', rowIndex: 1, startDate: undefined },
+            { ...buildTask(), id: '3', rowIndex: 2, statusId: 0 }
+        ];
+
+        new TaskRenderer(canvas).render(viewport, tasks, 3, 2, [], [], false, false, true, null,
+            false, true, true, addCalendarDays(TEST_DUE_DATE, 1), { 1: '#658ede' });
+
+        expect(colors).toEqual(['#658ede', '#658ede', 'rgba(125, 132, 125, 0.28)']);
+        expect(ctx.stroke).not.toHaveBeenCalled();
     });
 
     it('draws task titles when enabled', () => {

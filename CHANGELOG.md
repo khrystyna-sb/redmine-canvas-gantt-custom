@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Removed red delay hatching from **Color by Status** on the chart and in both PNG exports.
+
 ## 0.20.0-custom.2 — 2026-12-03
 
 - Added a blue deadline marker to dated version rows. It opens the existing Redmine version page and stays visible when the row is collapsed. The green range shows task and subtask dates independently.
