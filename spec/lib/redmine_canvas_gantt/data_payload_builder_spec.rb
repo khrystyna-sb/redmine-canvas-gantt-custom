@@ -139,9 +139,11 @@ RSpec.describe RedmineCanvasGantt::DataPayloadBuilder do
       shared_version_ids = double('shared version ID subquery')
       visible_scope = double('visible versions')
       candidate_scope = double('visible shared versions')
+      preloaded_scope = double('visible shared versions with owner projects')
+      owner_project = instance_double(Project, name: 'Version owner')
       shared_version = double(
         'shared version', id: 30, name: 'Shared', effective_date: nil,
-        start_date: nil, completed_percent: 0, project_id: 99, status: 'open'
+        start_date: nil, completed_percent: 0, project_id: 99, project: owner_project, status: 'open'
       )
       project_a = double('effective project A', shared_versions: shared_versions_a)
       project_b = double('effective project B', shared_versions: shared_versions_b)
@@ -157,13 +159,14 @@ RSpec.describe RedmineCanvasGantt::DataPayloadBuilder do
       allow(combined_shared_versions).to receive(:select).with(:id).and_return(shared_version_ids)
       allow(Version).to receive(:visible).and_return(visible_scope)
       allow(visible_scope).to receive(:where).with(id: shared_version_ids).and_return(candidate_scope)
-      expect(budget).to receive(:load_records).with(candidate_scope, resource: 'versions', limit: 10)
+      allow(candidate_scope).to receive(:includes).with(:project).and_return(preloaded_scope)
+      expect(budget).to receive(:load_records).with(preloaded_scope, resource: 'versions', limit: 10)
         .and_return([shared_version])
 
       expect(builder.build_versions([1, 2])).to eq([
         {
           id: 30, name: 'Shared', effective_date: nil, start_date: nil,
-          completed_percent: 0, project_id: 99, status: 'open'
+          completed_percent: 0, project_id: 99, project_name: 'Version owner', status: 'open'
         }
       ])
     end
