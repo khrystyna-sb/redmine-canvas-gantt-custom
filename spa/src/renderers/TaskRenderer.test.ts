@@ -77,13 +77,15 @@ describe('TaskRenderer', () => {
         const localStart = parseDateOnly('2026-01-01')!;
         const localDue = parseDateOnly('2026-01-02')!;
 
-        renderer.render(viewport, [], 2, 2, [], [
+        renderer.render(viewport, [], 3, 2, [], [
             { type: 'header', projectId: 'p1', rowIndex: 0, startDate: localStart, dueDate: localDue },
-            { type: 'version', id: 'v1', versionId: 'v1', name: 'Version', projectId: 'p1', rowIndex: 1, startDate: localStart, dueDate: localDue }
+            { type: 'version', id: 'v1', versionId: 'v1', name: 'Version', projectId: 'p1', rowIndex: 1, startDate: localStart, dueDate: localDue },
+            { type: 'version', id: 'v2', versionId: 'v2', name: 'Release', projectId: 'p1', rowIndex: 2, startDate: localStart, dueDate: localDue, release: { date: localDue } }
         ]);
 
         expect(projectSummary).toHaveBeenCalledWith(ctx, 0, 2, 0, viewport.rowHeight);
         expect(versionSummary).toHaveBeenCalledWith(ctx, 0, 2, viewport.rowHeight, viewport.rowHeight, 0);
+        expect(versionSummary).toHaveBeenCalledWith(ctx, 0, 2, 72, viewport.rowHeight, 0);
     });
 
     it('centers one-sided task markers in the UTC timeline cell', () => {
