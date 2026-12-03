@@ -12,11 +12,27 @@
 
 <a id="окремі-тестові-гілки"></a>
 
+## Версії та гілки для перенесення
+
+| Гілка GitHub | Що містить | Стан |
+| --- | --- | --- |
+| [`custom`](https://github.com/khrystyna-sb/redmine-canvas-gantt-custom/tree/custom) | `0.20.0-custom.2`: палітра статусів, зелений прогрес і дедлайни релізів | Основна гілка. Коміт збірки для розгортання — [`26b3238`](https://github.com/khrystyna-sb/redmine-canvas-gantt-custom/commit/26b32385796098f05314f86ce40f68a734e31715). |
+| [`fix/status-mode-hatching`](https://github.com/khrystyna-sb/redmine-canvas-gantt-custom/tree/fix/status-mode-hatching) | У **Color by Status** смуги, маркери та обидва PNG без червоного штрихування. Штрихування показується в **Default**. | Окрема гілка для приймання на базі `0.20.0-custom.2`. |
+| [`feature/custom-fields-support`](https://github.com/khrystyna-sb/redmine-canvas-gantt-custom/tree/feature/custom-fields-support) | Фільтрація та групування за додатковими полями Redmine | Окрема гілка розробки. |
+
+Палітра, ручний вибір статусів і зелений прогрес увійшли до `custom` через PR №1–3. Дедлайни релізів увійшли через PR №4. Гілки `preview/status-palette`, `fix/manual-status-filter`, `fix/green-status-progress`, `feature/release-milestones-019` та `integration/release-milestones` залишилися від цих робіт.
+
+Версія в `custom` описує збірку в репозиторії. Фактичний коміт на проді звірте в історії розгортання GitLab або в записі DevOps. У **Administration → Plugins** можна звірити номер версії. Для перенесення зафіксуйте обидва значення в описі Merge Request.
+
+Якщо корпоративний репозиторій містить кілька плагінів, перенесіть виправлення в окрему гілку від його актуальної основної гілки. Для встановленої збірки `0.20.0-custom.2` застосуйте патч коміту `c5160ba` до каталогу Canvas Gantt і відкрийте Merge Request для перевірки на тестовому стенді.
+
 <a id="installation"></a><a id="requirements"></a><a id="supported-browsers"></a><a id="security-and-impact"></a><a id="enable-canvas-gantt-in-a-project"></a><a id="встановлення-гілки-custom-через-git"></a>
 
 ## Встановлення через Git
 
 Потрібні Git і доступ на читання репозиторію. Гілка `custom` містить зібраний інтерфейс. Node.js і міграції БД для цього оновлення не потрібні.
+
+Для приймання виправлення зі штрихуванням на тестовому стенді підставте `branch='fix/status-mode-hatching'` у команді нижче.
 
 1. На тестовому стенді зупиніть Redmine, зробіть резервну копію БД і перемістіть наявний каталог плагіна за межі `plugins/` для відкату.
 2. З кореня Redmine виконайте команди.
