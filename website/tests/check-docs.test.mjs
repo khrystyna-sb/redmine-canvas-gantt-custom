@@ -196,20 +196,26 @@ test('documentation checker validates root README links, locale manuals, public 
       await writeFile(path.join(repository, readmeName), `${content}\n${deepLink}`);
       errors = (await validateSite(site, { repositoryRoot: repository, checkLegacyAnchors: false })).errors.join('\n');
       assert.match(errors, forbiddenMessage);
+      await writeFile(path.join(repository, readmeName), content);
     }
 
     const noJapaneseSwitch = fullEnglishReadme
       .replace(' | [日本語](https://tiohsa.github.io/redmine_canvas_gantt/ja/)', '')
       .replace('[Japanese published manual](https://tiohsa.github.io/redmine_canvas_gantt/ja/index.html)\n', '')
-      .replace('[Japanese source manual](website/ja/index.md)\n', '');
+      .replace('[Japanese source manual](website/ja/index.md)\n', '')
+      .replace('[Legacy Japanese heading](README_ja.md#docker-クイックスタート)\n', '');
     await writeFile(path.join(repository, 'README.md'), noJapaneseSwitch);
-    errors = (await validateSite(site, { repositoryRoot: repository, checkLegacyAnchors: false })).errors.join('\n');
-    assert.match(errors, /missing manual language switch to/);
-
-    await writeFile(path.join(repository, 'README.md'), fullEnglishReadme.replace('[Legacy Japanese heading](README_ja.md#docker-クイックスタート)\n', ''));
-    errors = (await validateSite(site, { repositoryRoot: repository })).errors.join('\n');
-    assert.match(errors, /missing README language switch to README_ja\.md/);
+    assert.deepEqual((await validateSite(site, { repositoryRoot: repository })).errors, []);
     await writeFile(path.join(repository, 'README.md'), fullEnglishReadme);
+
+    const noEnglishSwitch = fullJapaneseReadme
+      .replace(' | [English](https://tiohsa.github.io/redmine_canvas_gantt/en/)', '')
+      .replace('[English source manual](website/en/index.md)\n', '')
+      .replace('[English README](README.md#development)\n', '');
+    await writeFile(path.join(repository, 'README_ja.md'), noEnglishSwitch);
+    errors = (await validateSite(site, { repositoryRoot: repository })).errors.join('\n');
+    assert.match(errors, /missing manual language switch to .*\/en\//);
+    assert.match(errors, /missing README language switch to README\.md/);
 
     await rm(path.join(repository, 'README_ja.md'));
     errors = (await validateSite(site, { repositoryRoot: repository })).errors.join('\n');
